@@ -224,6 +224,8 @@ class Node(unittest.TestCase):
             self.assertNotIn(ark, listed())
             self.assertEqual(listed("?title=shadowrun"), [shadowrun])
             self.assertEqual(listed("?title=halo2"), [ark])
+            line = self.call("GET", "/v1/games.txt?fields=29&title=halo2")[1].splitlines()[0].split("\t")
+            self.assertEqual((len(line), line[28]), (29, "halo2"))
             self.assertIn(halo, listed("?title=halo1"))
             self.assertNotIn(ark, [line.split("\t")[0] for line in self.call("GET", "/v1/console/games")[1].splitlines()])
         finally:

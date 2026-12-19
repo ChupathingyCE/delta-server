@@ -50,7 +50,9 @@ ROSTER_NAME = 11
 TEXT_FIELDS = ("invite", "name", "map", "engine", "players", "maximum_players", "open", "version", "age",
                "score_limit", "teams", "roster", "region", "platform", "hosting", "protocol", "machines", "gametype",
                "capabilities", "map_title", "map_pack", "map_tag", "playlist", "opence_server", "joins_locked",
-               "badge", "badge_label", "badge_key")
+               "badge", "badge_label", "badge_key",
+               # (29: the game's title, titles.py; a copy asking fewer reads it as Halo 1's)
+               "title")
 TEXT_FIELDS_READ = 12
 # the engine number a Bomb game announces (retail Halo has no 6: a browser
 # that does not know it shows a Race game) and the text list's field count
