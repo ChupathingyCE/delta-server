@@ -207,6 +207,49 @@ class Node(unittest.TestCase):
         offline = self.social("donut", "/v1/social/join", friend="church")
         self.assertEqual((offline[0], offline[1]), playing)
 
+    def test_titles(self):
+        # (one title's games in the text list: Halo 1's when none is asked;
+        # the Shadowrun prototype told apart by its engine)
+        halo, shadowrun, ark = invite(), invite(), invite()
+        kept = dict(self.node.games.games)  # (the other tests' games: at most four an address)
+        self.node.games.games.clear()
+        self.assertEqual(self.announce(halo)[0], 200)
+        self.assertEqual(self.announce(shadowrun, name="Shadowthingy", engine=8)[0], 200)
+        self.assertEqual(self.announce(ark, name="Lockout", engine=2, title="halo2")[0], 200)
+        try:
+            listed = lambda query="": [line.split("\t")[0] for line in
+                                       self.call("GET", "/v1/games.txt" + query)[1].splitlines()]
+            self.assertIn(halo, listed())
+            self.assertNotIn(shadowrun, listed())
+            self.assertNotIn(ark, listed())
+            self.assertEqual(listed("?title=shadowrun"), [shadowrun])
+            self.assertEqual(listed("?title=halo2"), [ark])
+            self.assertIn(halo, listed("?title=halo1"))
+            self.assertNotIn(ark, [line.split("\t")[0] for line in self.call("GET", "/v1/console/games")[1].splitlines()])
+        finally:
+            self.node.games.games.clear()
+            self.node.games.games.update(kept)
+        # (presence: a title and an activity, no invite; friends see it,
+        # strangers and appear offline nothing)
+        church, tucker = self.copies["church"], self.copies["tucker"]
+        if not self.node.friends.are_friends(church.copy, tucker.copy):
+            self.node.friends.request(church.copy, "tucker")
+            self.node.friends.answer(tucker.copy, "church", True)
+        self.assertEqual(self.call("POST", "/v1/presence", {"key": church.player_key})[0], 400)
+        self.assertEqual(self.call("POST", "/v1/presence", {"key": church.player_key, "title": "halo2",
+                                                            "activity": "campaign"}), (200, "ok\n"))
+        row = [f for f in self.social("tucker")[1]["friends"] if f["handle"] == "church"][0]
+        self.assertEqual((row["online"], row["playing"], row["title"], row["title_name"], row["activity"]),
+                         (True, False, "halo2", "Project Ark (Halo 2)", "campaign"))
+        self.node.friends.set_privacy(church.copy, appear_offline=True)
+        try:
+            row = [f for f in self.social("tucker")[1]["friends"] if f["handle"] == "church"][0]
+            self.assertFalse(row["online"])
+            self.assertNotIn("title", row)
+        finally:
+            self.node.friends.set_privacy(church.copy, appear_offline=False)
+            self.node.accounts.presence.clear()
+
     def test_party(self):
         status, answer = self.social("caboose", "/v1/party", action="create")
         self.assertEqual(status, 200, answer)

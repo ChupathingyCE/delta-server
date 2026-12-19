@@ -25,6 +25,7 @@ import blocked_names
 import delta_list
 import friends
 import party
+import titles
 from game_list import console_state, invite_locked, publicly_listed
 
 SOCIAL_GAME_FIELDS = ("name", "map", "engine", "mode", "players", "maximum_players", "teams", "platform", "protocol",
@@ -217,8 +218,16 @@ def friend_presence(friend: str, viewer: str, games: dict):
     if privacy["appear_offline"]:
         return False, None, None
     invite = playing_invite(friend)
-    online = invite is not None or FRIENDS.online(friend)
+    online = invite is not None or FRIENDS.online(friend) or PROFILES.presence_detail(friend) is not None
     return online, invite, (games.get(invite) if invite else None)
+
+
+def friend_title(friend: str, viewer: str) -> dict:
+    """a friend's title and activity ({"title", "title_name", "activity"},
+    titles.py) as viewer sees them: under the same rules as their game"""
+    if FRIENDS.blocks(friend, viewer) or FRIENDS.privacy_of(friend)["appear_offline"] or stats_hidden(friend):
+        return {}
+    return titles.presence_fields(PROFILES.presence_detail(friend))
 
 
 
@@ -241,8 +250,11 @@ def social_state(player_id: str, mark: bool = False, limit: int = 0, clan: bool 
     for friend, handle, display, since in FRIENDS.friend_rows(player_id):
         online, invite, game = friend_presence(friend, player_id, games)
         joinable = invite is not None and not join_refusal(player_id, friend, invite, game, FRIENDS.privacy_of(friend)["join"])
-        listed.append({"handle": handle, "display": display, "since": since, "online": online, "playing": invite is not None,
-                       "joinable": joinable, "game": social_game(game)})
+        row = {"handle": handle, "display": display, "since": since, "online": online, "playing": invite is not None,
+               "joinable": joinable, "game": social_game(game)}
+        if online:
+            row.update(friend_title(friend, player_id))
+        listed.append(row)
     listed.sort(key=lambda f: (not f["online"], not f["playing"], f["handle"]))
     online_count = sum(1 for f in listed if f["online"])
     more = max(0, len(listed) - limit) if limit else 0
@@ -423,7 +435,7 @@ def party_action(member: dict, body: dict) -> tuple:
             match = JOIN_LINK.match(str(body.get("invite", "")).strip())
             if not match:
                 return 400, {"error": "bad invite", "reason": "bad"}
-            PARTIES.go(member, match.group(1).lower())
+            PARTIES.go(member, match.group(1).lower(), titles.clean(body.get("title")))
         # (still here, and the name and platform it sends kept up)
         PARTIES.touch(member)
     except party.Refused as refused:

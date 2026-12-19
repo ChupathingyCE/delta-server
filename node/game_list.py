@@ -25,6 +25,7 @@ import blocked_names
 import delta_list
 import game_list_rules
 import mcc_maps
+import titles
 
 EXPIRY = 75
 MAXIMUM_GAMES = 512
@@ -228,6 +229,8 @@ def console_list(games: list, maximum_players: int = CONSOLE_MAXIMUM_PLAYERS, pa
             continue  # (an MCC map: no console plays one, whatever its level's name)
         if engine == ENGINE_BOMB:
             continue  # (the console build has no Bomb: it would show a Race game it cannot join)
+        if game.get("title", titles.DEFAULT) != titles.DEFAULT:
+            continue  # (another title's game: Shadowrun, Stubbs, Project Ark)
         # (only games a console can join: on the Xbox's own multiplayer maps,
         # not co-op unless asked for, then only on the Xbox's own campaign
         # levels (a10, not a Halo PC copy's a10@ce); a stock 64 MB Xbox reads
@@ -350,6 +353,8 @@ def parse_announce(form: dict) -> dict:
         "joins_locked": form.get("locked", "0") == "1",
         # (newer builds': each optional, a malformed one left out)
         "host_report": delta_list.parse_announce(form),
+        # (newer builds': the title it plays, titles.py; none: Halo 1)
+        "title": titles.clean(form.get("title", ""), ""),
     }
     if not INVITE.match(fields["invite"]):
         raise ValueError("bad invite")
@@ -416,6 +421,8 @@ class GameList:
             "roster": fields.get("roster", []),
             "joins_locked": bool(fields.get("joins_locked")),
             "host_report": fields.get("host_report", {}),
+            "title": titles.of_listing(fields.get("title"), fields["engine"],
+                                       fields.get("host_report", {}).get("capabilities", 0)),
             "official": False,
             "region": self.region(address),
             "address": address,
