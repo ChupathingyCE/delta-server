@@ -12,12 +12,14 @@ Per title and language, one signed manifest lists the files:
     {"version": 1, "title": "halo1", "language": "en", "serial": 3,
      "files": [{"kind": "motd", "name": "motd.txt", "size": 812, "sha256": "<64 hex>"}]}
 
-manifest.json.sig is the Ed25519 signature of the manifest's exact bytes by
-the network's keys (Chupathingy's: the delta key set that signs the legacy
-table), written as the legacy table's is: 128 lowercase hex digits and a
-line feed, so a manifest is signed as legacy.json is, and `sign` below does
-the same with a key file. A serial
-only goes up; its top byte is its epoch, and the primary key signs epoch 0
+manifest.json.sig is the Ed25519 signature, by the network's keys
+(Chupathingy's: the delta key set that signs the legacy table), of PREFIX
+("chupathingy-game-files 1" and a line feed) followed by the manifest's
+exact bytes; the manifest served is the plain bytes, the prefix is only in
+what is signed, so a signature over another document of the same keys is
+never one of a manifest. It is written as the legacy table's is: 128
+lowercase hex digits and a line feed. `sign` below makes it with a key
+file. A serial only goes up; its top byte is its epoch, and the primary key signs epoch 0
 alone (as the legacy table and the playlist map sets). The files aren't
 signed: each is checked against its size and SHA-256 in the verified
 manifest.
@@ -65,6 +67,9 @@ SOURCE = ""
 KEYS = {}
 FOLDER = "game_files"
 MANIFEST = "manifest.json"
+# (signed before the manifest's bytes: what is signed is never another
+# document's)
+PREFIX = b"chupathingy-game-files 1\n"
 SIGNATURE = "manifest.json.sig"
 INDEX = "index.json"
 MANIFEST_SIZE = 16384
@@ -178,21 +183,27 @@ def signature_bytes(text: bytes) -> bytes:
     return bytes.fromhex(match.group(1).decode())
 
 
+def message(document: bytes) -> bytes:
+    """what is signed: PREFIX, then the manifest's exact bytes"""
+    return PREFIX + document
+
+
 def signer(document: bytes, signature_text: bytes, keys=None):
-    """which of the keys ("primary", "recovery") signed the document's
-    exact bytes, or None"""
+    """which of the keys ("primary", "recovery") signed the manifest (PREFIX
+    and its exact bytes), or None"""
     try:
         signature = signature_bytes(signature_text)
     except FilesError:
         return None
     for role, key in (keys or KEYS).items():
-        if ed25519.verify(key, document, signature):
+        if ed25519.verify(key, message(document), signature):
             return role
     return None
 
 
 def check(document: bytes, signature_text: bytes, keys=None, title: str = None, language: str = None) -> dict:
-    """the manifest, if one of the keys signed its exact bytes, it reads as
+    """the manifest, if one of the keys signed it (PREFIX and its exact
+    bytes), it reads as
     a manifest (of title and language, when given) and its serial is in an
     epoch that key signs (the primary key: epoch 0 alone); else FilesError"""
     if len(document) > MANIFEST_SIZE:
@@ -315,8 +326,9 @@ def key_pem(seed: bytes) -> str:
 
 
 def signature_text(seed: bytes, document: bytes) -> bytes:
-    """the .sig of a document's exact bytes, as signing.py sign-file writes it"""
-    return ed25519.sign(seed, document).hex().encode("ascii") + b"\n"
+    """the .sig of a manifest (PREFIX and its exact bytes): 128 lowercase
+    hex digits and a line feed"""
+    return ed25519.sign(seed, message(document)).hex().encode("ascii") + b"\n"
 
 
 def sign_manifest(path: Path, key: Path, keys=None) -> Path:

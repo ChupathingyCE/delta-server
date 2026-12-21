@@ -102,8 +102,14 @@ class Build(Folder):
         self.assertNotIn(PRIMARY_SEED.hex(), printed + err)
         self.assertNotIn(game_files.key_pem(PRIMARY_SEED).splitlines()[1], printed + err)
         signature = (out / "manifest.json.sig").read_bytes()
-        # (as signing.py sign-file writes a .sig: 128 lowercase hex digits and a line feed)
+        # (a .sig as the legacy table's: 128 lowercase hex digits and a line feed)
         self.assertRegex(signature, rb"\A[0-9a-f]{128}\n\Z")
+        # (over the prefix and the manifest's bytes, the manifest itself unchanged)
+        document = (out / "manifest.json").read_bytes()
+        self.assertTrue(document.startswith(b"{"))
+        raw = bytes.fromhex(signature.decode().strip())
+        self.assertTrue(ed25519.verify(KEYS["primary"], b"chupathingy-game-files 1\n" + document, raw))
+        self.assertFalse(ed25519.verify(KEYS["primary"], document, raw))
         code, printed, err = quiet(["verify", str(out), "--public-key", KEYS["primary"].hex()])
         self.assertEqual(code, 0, err)
         self.assertIn("serial 3", printed)
@@ -139,17 +145,23 @@ class Build(Folder):
     @unittest.skipUnless(OPENSSL, "needs OpenSSL 3 ($OPENSSL)")
     def test_openssl_keys_and_signatures(self):
         # (command's keys are openssl's: a key it made reads here, and its
-        # signature of the exact bytes, as signing.py sign-file makes it, checks)
+        # signature of the prefix and the manifest's bytes checks)
         pem = openssl("genpkey", "-algorithm", "ed25519")
         self.key.write_bytes(pem)
         public = openssl("pkey", "-pubout", "-outform", "DER", data=pem)[-32:]
         self.assertEqual(ed25519.public_key(game_files.read_key(self.key)), public)
         document, _ = game_files.build(SAMPLE, "halo1", "en", 2)
-        manifest = self.root / "manifest.json"
-        manifest.write_bytes(document)
-        raw = openssl("pkeyutl", "-sign", "-rawin", "-inkey", str(self.key), "-in", str(manifest))
+        signed = self.root / "signed"
+        signed.write_bytes(game_files.PREFIX + document)
+        raw = openssl("pkeyutl", "-sign", "-rawin", "-inkey", str(self.key), "-in", str(signed))
         signature = raw.hex().encode() + b"\n"
         self.assertEqual(game_files.check(document, signature, {"primary": public})["serial"], 2)
+        # (the manifest's bytes alone, as signing.py sign-file would sign them: refused)
+        plain = self.root / "manifest.json"
+        plain.write_bytes(document)
+        raw = openssl("pkeyutl", "-sign", "-rawin", "-inkey", str(self.key), "-in", str(plain))
+        with self.assertRaises(game_files.FilesError):
+            game_files.check(document, raw.hex().encode() + b"\n", {"primary": public})
 
 
 class Reader(Folder):
@@ -177,6 +189,9 @@ class Reader(Folder):
             "no signature": (document, b""),
             "a raw signature": (document, bytes.fromhex(signature.decode().strip())),
             "a cut signature": (document, signature[:100]),
+            "the bytes alone, no prefix": (document, ed25519.sign(PRIMARY_SEED, document).hex().encode() + b"\n"),
+            "another prefix": (document, ed25519.sign(PRIMARY_SEED, b"chupathingy-playlist-maps 1\n" + document)
+                               .hex().encode() + b"\n"),
         }
         for what, (doc, sig) in cases.items():
             with self.assertRaises(game_files.FilesError, msg=what):
