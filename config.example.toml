@@ -42,6 +42,15 @@ source = ""
 # The public keys the table must be signed by (64 hex digits each).
 keys = []
 
+[game_files]
+# Where Delta's signed game files are pulled from (the URL that index.json
+# and <title>/<language>/manifest.json sit under), mirrored read-only at
+# /v1/files/<title>/<language>/... "" is off.
+source = ""
+# The public keys a manifest must be signed by (64 hex digits each), the
+# primary key first: it signs serials of epoch 0 alone.
+keys = []
+
 [identity]
 # The issuer certificate (hex), signed by one of the roots below. Without
 # it, /v1/identity/* answer 503 and games keep sending their player keys.
