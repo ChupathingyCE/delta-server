@@ -252,6 +252,56 @@ class Node(unittest.TestCase):
             self.node.friends.set_privacy(church.copy, appear_offline=False)
             self.node.accounts.presence.clear()
 
+    def test_services(self):
+        # (every service listed, in the game's order; a planned one's paths
+        # answer 501 with its key and a plain line, any other path 404)
+        status, answer = self.call("GET", "/v1/services")
+        self.assertEqual(status, 200)
+        keys = [row["key"] for row in answer["services"]]
+        self.assertEqual(keys, ["titles", "identity", "sessions", "content", "presence", "social", "config_files",
+                                "playlists", "stats", "ratings", "bans", "inbox", "file_share", "achievements"])
+        self.assertEqual([row["number"] for row in answer["services"]], list(range(1, 15)))
+        for path, key in (("/v1/files", "config_files"), ("/v1/files/halo2/en/motd", "config_files"),
+                          ("/v1/content/sets", "content"), ("/v1/playlists", "playlists"), ("/v1/stats", "stats"),
+                          ("/v1/ratings", "ratings"), ("/v1/bans", "bans"), ("/v1/inbox", "inbox"),
+                          ("/v1/fileshare", "file_share"), ("/v1/achievements", "achievements")):
+            for method in ("GET", "POST"):
+                status, answer = self.call(method, path, {} if method == "POST" else None)
+                self.assertEqual((status, answer["reason"], answer["service"]), (501, "not_yet", key), path)
+                self.assertTrue(answer["error"].endswith("."), path)
+        self.assertEqual(self.call("GET", "/v1/filesystem")[0], 404)
+        self.assertEqual(self.call("GET", "/v1/ratingsx")[0], 404)
+        # (the live services' own paths are theirs, not 501)
+        self.assertEqual(self.call("GET", "/v1/presence")[0], 200)
+
+    def test_invite_titles(self):
+        # (an invite to another title's game says which; a Halo 1 one is as before)
+        church, tucker = self.copies["church"], self.copies["tucker"]
+        if not self.node.friends.are_friends(church.copy, tucker.copy):
+            self.node.friends.request(church.copy, "tucker")
+            self.node.friends.answer(tucker.copy, "church", True)
+        ark, halo = invite(), invite()
+        self.assertEqual(self.announce(ark, name="Lockout", engine=2, title="halo2")[0], 200)
+        self.assertEqual(self.announce(halo)[0], 200)
+        try:
+            status, answer = self.social("church", "/v1/social/invite", to="tucker", invite=ark, title="halo2")
+            self.assertEqual(status, 200, answer)
+            row = [i for i in self.social("tucker")[1]["invites"] if i["from"] == "church"][0]
+            self.assertEqual((row["title"], row["title_name"]), ("halo2", "Project Ark (Halo 2)"))
+            # (no title sent: the listing's own)
+            status, answer = self.social("church", "/v1/social/invite", to="tucker", invite=ark)
+            self.assertEqual(status, 200, answer)
+            row = [i for i in self.social("tucker")[1]["invites"] if i["from"] == "church"][0]
+            self.assertEqual(row["title"], "halo2")
+            status, answer = self.social("church", "/v1/social/invite", to="tucker", invite=halo)
+            self.assertEqual(status, 200, answer)
+            row = [i for i in self.social("tucker")[1]["invites"] if i["from"] == "church"][0]
+            self.assertNotIn("title", row)
+            self.assertNotIn("title_name", row)
+        finally:
+            self.call("POST", "/v1/withdraw", form={"invite": ark})
+            self.call("POST", "/v1/withdraw", form={"invite": halo})
+
     def test_party(self):
         status, answer = self.social("caboose", "/v1/party", action="create")
         self.assertEqual(status, 200, answer)

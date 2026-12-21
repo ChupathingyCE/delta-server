@@ -28,6 +28,7 @@ The site keeps running as it is. Nothing here changes it or what it serves.
 | `friends.py` | Friends, requests, blocks, social privacy, game invites | As is (SPDX header added) |
 | `party.py` | Parties (memory only) | As is |
 | `titles.py` | Titles (which game a copy plays): the list by title, presence title and activity | As is |
+| `services.py` | The Delta services' table: which are live, which planned; planned paths answer 501 | New here |
 | `doorbell.py` | The doorbell: MQTT rings to game copies | As is |
 | `clans.py` | Clans, ranks, invites, emblems | As is |
 | `identity.py` | Device identity: enrollment, certificates, tokens, revocation, Quick Connect codes, the signer process | Default audience is `localhost`; the node passes its own |
