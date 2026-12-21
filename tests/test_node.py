@@ -257,6 +257,7 @@ class Node(unittest.TestCase):
         # answer 501 with its key and a plain line, any other path 404)
         status, answer = self.call("GET", "/v1/services")
         self.assertEqual(status, 200)
+        self.assertEqual(answer["version"], 1)
         keys = [row["key"] for row in answer["services"]]
         self.assertEqual(keys, ["titles", "identity", "sessions", "content", "presence", "social", "config_files",
                                 "playlists", "stats", "ratings", "bans", "inbox", "file_share", "achievements"])

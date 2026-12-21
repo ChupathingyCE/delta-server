@@ -9,7 +9,7 @@ identity, presence, social). The ones not built yet have their paths
 reserved here and answer 501 with a plain message and the service's key,
 so a client can tell "not here yet" from "wrong path":
 
-    GET  /v1/services              {"services": [{"number", "key", "name", "status", "paths", ...}]}
+    GET  /v1/services              {"version": 1, "services": [{"number", "key", "name", "status", "paths", "not_yet"?}]}
     *    /v1/files...              game files (signed, per title, language and version)
     *    /v1/content/sets...       per-title map sets
     *    /v1/playlists...          playlists v2 (matchmaking)
@@ -24,6 +24,9 @@ SPDX-FileCopyrightText: 2026 The Chupathingy contributors
 SPDX-FileCopyrightText: 2026 Milenko x Horrible Dev
 SPDX-License-Identifier: MIT
 """
+
+# (the answer's shape; the site's /v1/services says the same)
+VERSION = 1
 
 LIVE = "live"
 PARTIAL = "partial"
