@@ -34,6 +34,10 @@ DEFAULTS = {
         "source": "",
         "keys": [],
     },
+    "game_files": {
+        "source": "",
+        "keys": [],
+    },
     "identity": {
         "issuer_cert_file": "",
         "roots": [],
@@ -104,10 +108,10 @@ def check(settings: dict) -> None:
     if not isinstance(node["port"], int) or not 0 <= node["port"] <= 65535:
         raise ConfigError("node.port is a port number")
     for section, name in (("node", "reserved_names"), ("list", "console_hosts"), ("delta_table", "keys"),
-                          ("identity", "roots"), ("identity", "audiences"), ("doorbell", "brokers")):
+                          ("game_files", "keys"), ("identity", "roots"), ("identity", "audiences"), ("doorbell", "brokers")):
         if not isinstance(settings[section][name], list):
             raise ConfigError(f"{section}.{name} is a list")
-    for key in settings["delta_table"]["keys"] + settings["identity"]["roots"]:
+    for key in settings["delta_table"]["keys"] + settings["game_files"]["keys"] + settings["identity"]["roots"]:
         if not re.fullmatch(r"[0-9a-fA-F]{64}", str(key)):
             raise ConfigError("public keys are 64 hex digits each")
     check_federation(settings)

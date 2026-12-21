@@ -34,6 +34,7 @@ The site keeps running as it is. Nothing here changes it or what it serves.
 | `delta_list.py` | Delta List host fields, filters, listing fields | As is |
 | `game_list_rules.py` | Which games a current release can join | As is |
 | `delta_table.py` | Delta's signed legacy table puller | No default source; the URL and keys are settings |
+| `game_files.py` | Delta's signed game files: the manifest check, the puller, the read-only store at `/v1/files`, the build and sign tool | No default source; the URL and keys are settings; the titles listed in the file |
 | `blocked_names.py`, `blocked_names.txt` | Blocked names (slurs, hate) | As is |
 | `addresses.py` | Address tags, never a whole address | As is |
 | `ed25519.py` | Ed25519 in pure Python | As is (the RFC 8032 notice kept) |
@@ -117,6 +118,7 @@ What the site reads from flags, and where it is in the node:
 | `--anchors` | `list.anchors_file` | No |
 | `--console-host` | `list.console_hosts` | No |
 | `--delta-table` (and the keys in `delta_table.py`) | `delta_table.source`, `delta_table.keys` | No (public keys) |
+| `--game-files` (and the keys in `game_files.py`) | `game_files.source`, `game_files.keys` (the primary key first) | No (public keys) |
 | `--identity-issuer-cert`, `--identity-roots`, `--identity-audience` | `identity.issuer_cert_file`, `identity.roots`, `identity.audiences` | No |
 | `--identity-signer`, `--identity-issuer-key` | `identity.signer_socket`, `identity.issuer_key_file` | The key file is; kept outside the repository, 0600 |
 | `--doorbell-key-file`, `--doorbell-broker`, `--doorbell-user` | `doorbell.key_file`, `doorbell.brokers`, `doorbell.user` | The key file is |
@@ -139,7 +141,8 @@ titles and pictures), Discord webhooks and the Discord API (the bots), Ko-fi,
 an SMTP relay (account mail), and a region database file.
 
 The node talks to: the doorbell brokers when `[doorbell]` is set, the legacy
-table's source when `[delta_table]` is set, and Steam's public Workshop
+table's source when `[delta_table]` is set, the game files' source when
+`[game_files]` is set, and Steam's public Workshop
 calls only if something asks `mcc_maps.Workshop` (nothing in the node does
 yet). Nothing else.
 

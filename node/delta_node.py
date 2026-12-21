@@ -20,6 +20,9 @@ has the same part:
     GET  /v1/console/games          the console list (plain text, warthog-list 1)
     GET  /v1/anchors.txt            the ping anchors (list.anchors_file)
     GET  /v1/delta/legacy(.sig)     Delta's signed legacy table, when delta_table.source is set
+    GET  /v1/files/<title>/<language>/manifest.json, manifest.json.sig, <name>
+                                    Delta's signed game files, mirrored when game_files.source
+                                    is set (game_files.py); ETag and 304
     GET  /.well-known/open-network/roots.json
                                     this network's root keys (federation.roots_file)
     GET  /v1/delta/networks(.sig)   a signed list of networks (federation.networks_file)
@@ -65,6 +68,7 @@ import delta_clients  # noqa: E402
 import delta_list  # noqa: E402
 import delta_table  # noqa: E402
 import doorbell  # noqa: E402
+import game_files  # noqa: E402
 import ed25519  # noqa: E402
 import federation  # noqa: E402
 import friends  # noqa: E402
@@ -155,6 +159,19 @@ class Node:
             if not keys:
                 raise config.ConfigError("delta_table.source needs delta_table.keys (the table's public keys)")
             self.table = delta_table.Puller(self.data, source=source, keys=keys, log=log)
+        self.files, self.files_puller = self._game_files(log)
+
+    def _game_files(self, log):
+        """the game files' store and puller (game_files.source and keys), or
+        (None, None)"""
+        settings = self.settings["game_files"]
+        if not settings["source"] or not self.data:
+            return None, None
+        if not settings["keys"]:
+            raise config.ConfigError("game_files.source needs game_files.keys (the manifests' public keys)")
+        keys = {("primary" if n == 0 else f"recovery{n}"): bytes.fromhex(key) for n, key in enumerate(settings["keys"])}
+        return (game_files.Store(self.data, keys),
+                game_files.Puller(self.data, source=settings["source"], keys=keys, log=log))
 
     def _doorbell(self):
         settings = self.settings["doorbell"]
@@ -223,11 +240,14 @@ class Node:
         return {"domain": self.domain, "network": self.network, "software": "delta-server", "version": VERSION,
                 "federation": self.roots_json is not None,
                 "services": {"list": True, "identity": self.identity is not None, "social": True,
-                             "doorbell": self.doorbell is not None, "legacy_table": self.table is not None}}
+                             "doorbell": self.doorbell is not None, "legacy_table": self.table is not None,
+                             "game_files": self.files is not None}}
 
     def start(self):
         if self.table is not None:
             self.table.start()
+        if self.files_puller is not None:
+            self.files_puller.start()
 
     def close(self):
         if self.doorbell is not None:
@@ -294,6 +314,30 @@ class Handler(BaseHTTPRequestHandler):
         if self.command != "HEAD":
             self.wfile.write(data)
 
+    def game_files_get(self, path: str):
+        """Delta's game files, read-only (game_files.py): a set only once it
+        verifies; 404 {"error", "reason"} otherwise"""
+        if self.node.files is None:
+            status, data, content_type, etag = game_files.missing("No game files on this node.", "no_files")
+        else:
+            status, data, content_type, etag = self.node.files.answer(path)
+        if status == 200 and game_files.etag_matches(self.headers.get("If-None-Match", ""), etag):
+            self.send_response(304)
+            self.send_header("ETag", etag)
+            self.send_header("Cache-Control", game_files.CACHE)
+            self.end_headers()
+            return None
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(data)))
+        if etag:
+            self.send_header("ETag", etag)
+        self.send_header("Cache-Control", game_files.CACHE if status == 200 else "no-store")
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(data)
+        return None
+
     def reply_json(self, code: int, body):
         self.reply(code, json.dumps(body), "application/json")
 
@@ -354,6 +398,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, "ok\n")
         if path == "/v1/node":
             return self.reply_json(200, node.info())
+        if path == "/v1/files" or path.startswith("/v1/files/"):
+            return self.game_files_get(path)
         if path == "/v1/games":
             fields = {k: v[0] for k, v in parse_qs(query, keep_blank_values=True).items()}
             try:
