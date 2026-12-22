@@ -265,9 +265,13 @@ def social_state(player_id: str, mark: bool = False, limit: int = 0, clan: bool 
         sender = PROFILES.get(invite["from"])
         if not sender or sender.get("locked"):
             continue
-        invites.append({"id": invite["id"], "from": sender["handle"], "display": sender["display"],
-                        "time": int(invite["created"]), "expires": int(invite["created"] + friends.INVITE_LIFETIME),
-                        "game": social_game(games.get(invite["invite"]))})
+        row = {"id": invite["id"], "from": sender["handle"], "display": sender["display"],
+               "time": int(invite["created"]), "expires": int(invite["created"] + friends.INVITE_LIFETIME),
+               "game": social_game(games.get(invite["invite"]))}
+        # (an invite to another title's game says which: a Halo 1 one is as before)
+        if invite.get("title", titles.DEFAULT) != titles.DEFAULT:
+            row.update(title=invite["title"], title_name=titles.NAMES.get(invite["title"], titles.NAMES[titles.DEFAULT]))
+        invites.append(row)
     requests = FRIENDS.requests_of(player_id)
     party_answer = party_answer_for(party_member(player_id, None, {}), player_id)
     answer = {"you": {"handle": profile.get("handle", ""), "display": profile.get("display", ""),
@@ -309,10 +313,11 @@ def social_join(viewer: str, handle: str) -> tuple:
     return 200, {"join": "halo://join/" + invite, "friend": PROFILES.get(friend)["handle"], "game": social_game(game)}
 
 
-def social_invite(sender: str, handle: str, invite: str = "") -> tuple:
+def social_invite(sender: str, handle: str, invite: str = "", title: str = "") -> tuple:
     """POST /v1/social/invite: a friend invited to the sender's game (the
     invite given, else the one its presence says), re-checked: (200,
-    {"ok", "id", "expires"}) or (status, {"error", "reason"?})"""
+    {"ok", "id", "expires"}) or (status, {"error", "reason"?}). The game's
+    title (titles.py) is the one sent, else its listing's, else Halo 1"""
     invite = invite or PROFILES.presence_of(sender) or ""
     if not invite:
         return 409, {"error": "You're not in a game.", "reason": "not_playing"}
@@ -323,8 +328,10 @@ def social_invite(sender: str, handle: str, invite: str = "") -> tuple:
             return 409, {"error": {"locked": "Your game has a password: share its invite link instead.",
                                    "full": "Your game is full.", "closed": "Your game isn't taking players right now."}[reason],
                          "reason": reason}
+    title = titles.clean(title, "") or (titles.of_listing(game.get("title"), game.get("engine"), game.get("capabilities"))
+                                        if game is not None else titles.DEFAULT)
     try:
-        invite_id = FRIENDS.invite(sender, str(handle)[:24], invite)
+        invite_id = FRIENDS.invite(sender, str(handle)[:24], invite, title)
     except friends.Refused as refused:
         return refused.status, {"error": refused.message}
     return 200, {"ok": True, "id": invite_id, "expires": friends.INVITE_LIFETIME}

@@ -31,6 +31,8 @@ has the same part:
     GET  /v1/presence               {"online": n}
     POST /v1/social/state, /v1/social/join, /v1/social/invite, /v1/party
     POST /v1/game/friends, /v1/game/clan
+    GET  /v1/services               {"version": 1, "services"}: live and planned (services.py)
+    *    the planned services' paths 501 {"error", "reason": "not_yet", "service"}
 
 A copy of the game proves itself with its player key ({"key": hex}) or a
 device token (Authorization: Delta ...), as on the site.
@@ -72,6 +74,7 @@ import game_list  # noqa: E402
 import game_list_rules  # noqa: E402
 import identity  # noqa: E402
 import party  # noqa: E402
+import services  # noqa: E402
 import social  # noqa: E402
 import titles  # noqa: E402
 
@@ -421,6 +424,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply_json(200, {"clients": node.clients.directory()})
         if path == "/v1/presence":
             return self.reply_json(200, {"online": node.accounts.presence_online()})
+        if path == "/v1/services":
+            return self.reply_json(200, {"version": services.VERSION, "services": services.directory()})
+        if services.not_yet(path):
+            return self.reply_json(501, services.not_yet(path))
         return self.reply(404, "not found\n")
 
     # ---------- POST
@@ -446,6 +453,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.social_request(path, address)
         if path in ("/v1/game/friends", "/v1/game/clan"):
             return self.game_request(path, address)
+        if services.not_yet(path):
+            return self.reply_json(501, services.not_yet(path))
         return self.reply(404, "not found\n")
 
     def list_request(self, path: str, address: str):
@@ -589,7 +598,7 @@ class Handler(BaseHTTPRequestHandler):
             if not match:
                 return self.reply_json(400, {"error": "bad invite"})
             invite = match.group(1).lower()
-        status, answer = social.social_invite(player_id, str(body.get("to", "")), invite)
+        status, answer = social.social_invite(player_id, str(body.get("to", "")), invite, body.get("title", ""))
         return self.reply_json(status, answer)
 
     def game_request(self, path: str, address: str):
