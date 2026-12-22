@@ -27,7 +27,7 @@ has the same part:
     POST /v1/identity/legacy/enroll, refresh, token, device/start, device/poll,
          device/confirm, device/signout, devices, device/revoke
     GET  /v1/clients                approved Delta clients
-    POST /v1/presence               {"key"|token, "invite"}
+    POST /v1/presence               {"key"|token, "invite", "title"?, "activity"?}
     GET  /v1/presence               {"online": n}
     POST /v1/social/state, /v1/social/join, /v1/social/invite, /v1/party
     POST /v1/game/friends, /v1/game/clan
@@ -73,6 +73,7 @@ import game_list_rules  # noqa: E402
 import identity  # noqa: E402
 import party  # noqa: E402
 import social  # noqa: E402
+import titles  # noqa: E402
 
 VERSION = "0.1.0"
 MAXIMUM_BODY = 2048
@@ -377,11 +378,14 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError:
                 return self.reply(400, "bad query\n")
             knows_bomb = count >= game_list.TEXT_FIELDS_BOMB or self.from_game()
+            # (one title's games: ?title=, Halo 1's when none is asked, as an
+            # older build plays Halo 1 only)
+            title = titles.clean(fields.get("title"))
             node.games.expire()
             lines = ["\t".join(game_list.text_field(g, k) for k in game_list.TEXT_FIELDS[:count])
                      for g in node.games.public_snapshot()
                      if g["map"] and g["invite"] and (knows_bomb or g.get("engine") != game_list.ENGINE_BOMB)
-                     and (coop or g.get("mode") != "coop")]
+                     and (coop or g.get("mode") != "coop") and g.get("title", titles.DEFAULT) == title]
             return self.reply(200, "".join(line + "\n" for line in lines))
         if path == "/v1/anchors.txt":
             return self.reply(200, node.anchors)
@@ -528,10 +532,14 @@ class Handler(BaseHTTPRequestHandler):
         game_id, refused = self.copy_of(body, "social")
         if refused:
             return self.reply_json(*refused)
+        # (newer builds: the title and what it is doing, titles.py; with
+        # an activity, no invite: a game nobody joins, or the menus)
         invite = str(body.get("invite", "")).lower()
-        if not game_list.INVITE.match(invite):
+        title = titles.clean(body.get("title"))
+        activity = titles.clean_activity(body.get("activity"))
+        if not game_list.INVITE.match(invite) and (invite or not activity):
             return self.reply(400, "bad request\n")
-        answer = self.node.accounts.note_presence(game_id, invite, address)
+        answer = self.node.accounts.note_presence(game_id, invite, address, title, activity)
         return self.reply(200 if answer else 429, (answer or "too many requests") + "\n")
 
     def social_request(self, path: str, address: str):

@@ -48,7 +48,7 @@ class Accounts:
         self.lock = lock
         self.clock = clock
         self.reserved = {name.lower() for name in reserved}
-        self.presence = {}  # profile ID -> (invite, time): memory only
+        self.presence = {}  # profile ID -> (invite, time, title, activity): memory only
         self.counts = defaultdict(list)
         # (a profile shown in a game it wasn't in before: the doorbell rings
         # its friends; set by the runner)
@@ -156,9 +156,10 @@ class Accounts:
             return self.database.execute("SELECT 1 FROM presence_hidden WHERE player_id = ?",
                                          (player_id,)).fetchone() is not None
 
-    def note_presence(self, game_id: str, invite: str, address: str) -> str:
-        """a copy says it is in the game of that invite: "ok", "off" (no
-        profile, or hidden), or "" past PRESENCE_PER_ADDRESS an hour"""
+    def note_presence(self, game_id: str, invite: str, address: str, title: str = "halo1", activity: str = "") -> str:
+        """a copy says it is in the game of that invite ("" for none, with
+        an activity), in that title: "ok", "off" (no profile, or hidden),
+        or "" past PRESENCE_PER_ADDRESS an hour"""
         now = self.clock()
         if not self._count("presence:" + rate_key(address), 3600, PRESENCE_PER_ADDRESS, now):
             return ""
@@ -171,12 +172,13 @@ class Accounts:
         player_id = found[0]
         with self.lock:
             before = self.presence.get(player_id)
-            self.presence[player_id] = (invite, now)
-        if self.on_presence and (not before or before[0] != invite or now - before[1] > PRESENCE_LIFETIME):
+            self.presence[player_id] = (invite, now, title, activity)
+        if self.on_presence and (not before or before[0] != invite or before[2:] != (title, activity)
+                                 or now - before[1] > PRESENCE_LIFETIME):
             self.on_presence(player_id)
         return "ok"
 
-    def presence_of(self, player_id: str):
+    def _presence_entry(self, player_id: str):
         now = self.clock()
         with self.lock:
             entry = self.presence.get(player_id)
@@ -187,7 +189,18 @@ class Accounts:
                 return None
         if self.presence_hidden(player_id):
             return None
-        return entry[0]
+        return entry
+
+    def presence_of(self, player_id: str):
+        """the invite of the game a profile's copy is in, or None (none, or
+        a game nobody joins)"""
+        entry = self._presence_entry(player_id)
+        return entry[0] or None if entry else None
+
+    def presence_detail(self, player_id: str):
+        """(title, activity) of a profile's copy, or None"""
+        entry = self._presence_entry(player_id)
+        return (entry[2], entry[3]) if entry else None
 
     def presence_online(self) -> int:
         now = self.clock()
