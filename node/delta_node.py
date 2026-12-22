@@ -48,10 +48,13 @@ SPDX-License-Identifier: MIT
 """
 
 import argparse
+import io
 import json
+import socket
 import sqlite3
 import sys
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs
@@ -80,10 +83,17 @@ import titles  # noqa: E402
 
 VERSION = "0.1.0"
 MAXIMUM_BODY = 2048
-# a connection that sends nothing for REQUEST_TIMEOUT seconds is closed; at
-# most MAXIMUM_CONNECTIONS are served at once, and one more is closed at once
+# a connection that sends nothing for REQUEST_TIMEOUT seconds is closed, and
+# one whose whole request (headers and body) has not arrived
+# REQUEST_DEADLINE seconds after it was taken; at most MAXIMUM_CONNECTIONS
+# are served at once, MAXIMUM_CONNECTIONS_PER_ADDRESS of them one address's
+# (this machine's own not counted: a reverse proxy's are its clients', each
+# counted by its forwarded address once the headers are read), and one more
+# is closed at once
 REQUEST_TIMEOUT = 20
+REQUEST_DEADLINE = 30
 MAXIMUM_CONNECTIONS = 64
+MAXIMUM_CONNECTIONS_PER_ADDRESS = 8
 GAME_AGENT_PREFIX = "chupathingyce"
 LOCKED_ERROR = "This profile is locked."
 FIRST_COPY_ERROR = "This is the copy that made the profile."
@@ -246,11 +256,63 @@ def parse_json(data: bytes):
         raise ValueError("not JSON") from None
 
 
+class DeadlineReader(io.RawIOBase):
+    """a connection's bytes for its handler, each read given no longer than
+    is left of the request's deadline (Handler.deadline_at)"""
+
+    def __init__(self, handler):
+        super().__init__()
+        self.handler = handler
+
+    def readable(self) -> bool:
+        return True
+
+    def readinto(self, buffer) -> int:
+        handler = self.handler
+        left = handler.deadline_at - time.monotonic()
+        if left <= 0:
+            raise socket.timeout("the request took too long")
+        handler.connection.settimeout(min(handler.timeout, left))
+        try:
+            return handler.connection.recv_into(buffer)
+        finally:
+            handler.connection.settimeout(handler.timeout)
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "delta-server/" + VERSION.split(".")[0]
     trusted_proxies = ("127.0.0.1", "::1")
     timeout = REQUEST_TIMEOUT
+    deadline = REQUEST_DEADLINE
     node: Node = None
+
+    def setup(self):
+        super().setup()
+        self.counted_address = None
+        self.deadline_at = time.monotonic() + self.deadline
+        self.rfile.close()
+        self.rfile = io.BufferedReader(DeadlineReader(self))
+
+    def parse_request(self) -> bool:
+        if not super().parse_request():
+            return False
+        # (a reverse proxy's connection is its client's: counted by the
+        # forwarded address, now that the headers say it)
+        address = self.client_address_text()
+        if address != self.client_address[0]:
+            if not self.server.enter(address):
+                self.send_error(429, "Too Many Requests")
+                return False
+            self.counted_address = address
+        return True
+
+    def finish(self):
+        try:
+            super().finish()
+        finally:
+            if self.counted_address is not None:
+                self.server.leave(self.counted_address)
+                self.counted_address = None
 
     def version_string(self) -> str:
         return self.server_version
@@ -648,35 +710,74 @@ class Handler(BaseHTTPRequestHandler):
 
 
 class Server(ThreadingHTTPServer):
-    """each request in a thread of its own, MAXIMUM_CONNECTIONS at most: one
-    more is closed unanswered"""
+    """each request in a thread of its own, MAXIMUM_CONNECTIONS at most and
+    MAXIMUM_CONNECTIONS_PER_ADDRESS of one address: one more is closed
+    unanswered"""
 
     daemon_threads = True
+    # (this machine's own connections are a reverse proxy's or a local
+    # tool's: the handler counts a proxy's by its client, Handler.parse_request)
+    counts_loopback = False
 
-    def __init__(self, address, handler, connections: int = MAXIMUM_CONNECTIONS):
+    def __init__(self, address, handler, connections: int = MAXIMUM_CONNECTIONS,
+                 per_address: int = MAXIMUM_CONNECTIONS_PER_ADDRESS):
         self.slots = threading.BoundedSemaphore(connections)
+        self.per_address = per_address
+        self.open_lock = threading.Lock()
+        self.open = {}  # address (game_list.rate_key's) -> connections open
         super().__init__(address, handler)
 
+    def enter(self, address: str) -> bool:
+        """a connection of an address's counted, unless it has per_address open"""
+        key = game_list.rate_key(address)
+        with self.open_lock:
+            if self.open.get(key, 0) >= self.per_address:
+                return False
+            self.open[key] = self.open.get(key, 0) + 1
+            return True
+
+    def leave(self, address: str):
+        key = game_list.rate_key(address)
+        with self.open_lock:
+            if self.open.get(key, 0) <= 1:
+                self.open.pop(key, None)
+            else:
+                self.open[key] -= 1
+
+    def counted(self, address: str) -> bool:
+        return self.counts_loopback or address not in Handler.trusted_proxies
+
     def process_request(self, request, client_address):
+        address = client_address[0]
         if not self.slots.acquire(blocking=False):
+            self.shutdown_request(request)
+            return
+        if self.counted(address) and not self.enter(address):
+            self.slots.release()
             self.shutdown_request(request)
             return
         try:
             super().process_request(request, client_address)
         except BaseException:
-            self.slots.release()
+            self.release(address)
             raise
+
+    def release(self, address: str):
+        if self.counted(address):
+            self.leave(address)
+        self.slots.release()
 
     def process_request_thread(self, request, client_address):
         try:
             super().process_request_thread(request, client_address)
         finally:
-            self.slots.release()
+            self.release(client_address[0])
 
 
-def make_server(node: Node, address: str, port: int, connections: int = MAXIMUM_CONNECTIONS) -> Server:
+def make_server(node: Node, address: str, port: int, connections: int = MAXIMUM_CONNECTIONS,
+                per_address: int = MAXIMUM_CONNECTIONS_PER_ADDRESS) -> Server:
     handler = type("NodeHandler", (Handler,), {"node": node})
-    return Server((address, port), handler, connections)
+    return Server((address, port), handler, connections, per_address)
 
 
 def main(argv=None) -> int:
