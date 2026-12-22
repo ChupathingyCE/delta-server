@@ -517,5 +517,98 @@ class Connections(unittest.TestCase):
             folder.cleanup()
 
 
+class Limits(unittest.TestCase):
+    """a request's deadline, and how many connections one address may hold"""
+
+    def serve(self, deadline=None, **server):
+        settings = config.load("", environ={})
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        settings["node"].update(domain=AUDIENCE, data=folder.name, database=":memory:", behind_proxy=True)
+        node = delta_node.Node(settings, log=lambda text: None)
+        httpd = delta_node.make_server(node, "127.0.0.1", 0, **server)
+        if deadline is not None:
+            httpd.RequestHandlerClass.deadline = deadline
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        self.addCleanup(node.close)
+        self.addCleanup(httpd.server_close)
+        self.addCleanup(httpd.shutdown)
+        self.port = httpd.server_address[1]
+        return httpd
+
+    def connect(self):
+        connection = socket.create_connection(("127.0.0.1", self.port))
+        connection.settimeout(5)
+        self.addCleanup(connection.close)
+        return connection
+
+    def health(self, forwarded=None) -> bytes:
+        connection = self.connect()
+        header = f"X-Forwarded-For: {forwarded}\r\n" if forwarded else ""
+        connection.sendall(f"GET /v1/health HTTP/1.0\r\n{header}\r\n".encode())
+        answer = connection.recv(100)
+        connection.close()
+        return answer
+
+    def test_a_slow_request_is_closed_at_its_deadline(self):
+        self.serve(deadline=1.5)
+        # (a byte every 0.3 s never idles for the 20 s timeout)
+        connection = self.connect()
+        connection.sendall(b"GET /v1/health HTTP/1.0\r\n")
+        started = time.monotonic()
+        gone = False
+        while time.monotonic() - started < 6:
+            try:
+                connection.sendall(b"X")
+            except OSError:
+                gone = True
+                break
+            time.sleep(0.3)
+        self.assertTrue(gone)
+        self.assertLess(time.monotonic() - started, 4)
+        # (and a body that never comes, the same)
+        connection = self.connect()
+        connection.sendall(b"POST /v1/presence HTTP/1.0\r\nContent-Length: 20\r\n\r\n{")
+        started = time.monotonic()
+        connection.recv(100)
+        self.assertLess(time.monotonic() - started, 4)
+        self.assertTrue(self.health().startswith(b"HTTP/1.0 200"))
+
+    def test_one_address_holds_only_its_share(self):
+        httpd = self.serve(per_address=2)
+        httpd.counts_loopback = True
+        held = [self.connect() for _ in range(2)]
+        time.sleep(0.2)
+        third = self.connect()
+        third.sendall(b"GET /v1/health HTTP/1.0\r\n\r\n")
+        self.assertTrue(closed(third))
+        for connection in held:
+            connection.close()
+        time.sleep(0.3)
+        self.assertTrue(self.health().startswith(b"HTTP/1.0 200"))
+        self.assertEqual(httpd.open, {})
+
+    def test_a_proxy_s_clients_are_counted_each(self):
+        httpd = self.serve(per_address=2)
+        # (two requests of one client, their bodies not sent yet)
+        held = []
+        for _ in range(2):
+            connection = self.connect()
+            connection.sendall(b"POST /v1/presence HTTP/1.0\r\nX-Forwarded-For: 198.51.100.1\r\n"
+                               b"Content-Length: 20\r\n\r\n")
+            held.append(connection)
+        time.sleep(0.3)
+        self.assertTrue(self.health("198.51.100.1").startswith(b"HTTP/1.0 429"))
+        self.assertTrue(self.health("198.51.100.2").startswith(b"HTTP/1.0 200"))
+        self.assertTrue(self.health().startswith(b"HTTP/1.0 200"))
+        for connection in held:
+            connection.close()
+        time.sleep(0.3)
+        self.assertTrue(self.health("198.51.100.1").startswith(b"HTTP/1.0 200"))
+        time.sleep(0.3)
+        self.assertEqual(httpd.open, {})
+
+
+
 if __name__ == "__main__":
     unittest.main()
