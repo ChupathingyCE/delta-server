@@ -6,6 +6,7 @@ SPDX-FileCopyrightText: 2026 Milenko x Horrible Dev
 SPDX-License-Identifier: MIT
 """
 
+import ipaddress
 import os
 import re
 from pathlib import Path
@@ -23,7 +24,7 @@ DEFAULTS = {
         "data": "./data",
         "database": "",
         "reserved_names": ["admin", "moderator", "staff", "support", "system", "root", "server", "official"],
-        "behind_proxy": False,
+        "behind_proxy": "auto",
     },
     "list": {
         "games_per_address": 4,
@@ -103,6 +104,11 @@ def check(settings: dict) -> None:
         raise ConfigError("node.domain is this node's host name (a-z, 0-9, dots and dashes)")
     if not isinstance(node["port"], int) or not 0 <= node["port"] <= 65535:
         raise ConfigError("node.port is a port number")
+    if isinstance(node["behind_proxy"], str) and node["behind_proxy"].lower() in ("auto", "true", "false"):
+        # (from the environment, or "auto" in the file)
+        node["behind_proxy"] = {"true": True, "false": False}.get(node["behind_proxy"].lower(), "auto")
+    if node["behind_proxy"] not in (True, False, "auto"):
+        raise ConfigError('node.behind_proxy is true, false or "auto"')
     for section, name in (("node", "reserved_names"), ("list", "console_hosts"), ("delta_table", "keys"),
                           ("identity", "roots"), ("identity", "audiences"), ("doorbell", "brokers")):
         if not isinstance(settings[section][name], list):
@@ -126,6 +132,29 @@ def check_federation(settings: dict) -> None:
                           "dots, no xn--)")
     if settings["federation"]["roots_file"] and not federation.valid_domain(network or settings["node"]["domain"]):
         raise ConfigError("federation.roots_file needs federation.network, a network's domain")
+
+
+def loopback(address: str) -> bool:
+    """whether an address a node listens on, or a request comes from, is
+    this machine's own"""
+    address = str(address).strip().lower().strip("[]")
+    if address == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(address).is_loopback
+    except ValueError:
+        return False
+
+
+def behind_proxy(settings: dict) -> bool:
+    """whether the client's address is taken from X-Forwarded-For (on
+    requests from this machine alone): node.behind_proxy, and with "auto",
+    when the node listens on the loopback address, where every request
+    comes from this machine and a reverse proxy is what the others reach"""
+    setting = settings["node"]["behind_proxy"]
+    if setting == "auto":
+        return loopback(settings["node"]["address"])
+    return bool(setting)
 
 
 def data_folder(settings: dict) -> Path:

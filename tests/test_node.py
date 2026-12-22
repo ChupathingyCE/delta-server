@@ -398,6 +398,78 @@ class Settings(unittest.TestCase):
             config.load("", environ={"DELTA_NODE__DOMAIN": "Not A Host!"})
 
 
+class Proxy(unittest.TestCase):
+    """whose address a request is, behind a reverse proxy on this machine"""
+
+    def serve(self, **node_settings):
+        settings = config.load("", environ={})
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        settings["node"].update(domain=AUDIENCE, data=folder.name, database=":memory:", **node_settings)
+        config.check(settings)
+        self.said = []
+        node = delta_node.Node(settings, log=self.said.append)
+        httpd = delta_node.make_server(node, "127.0.0.1", 0)
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        self.addCleanup(node.close)
+        self.addCleanup(httpd.server_close)
+        self.addCleanup(httpd.shutdown)
+        self.port = httpd.server_address[1]
+        return node
+
+    def announce(self, forwarded=None) -> int:
+        form = dict(invite=invite(), name="Halo", map="bloodgulch", engine=1, players=1, maximum_players=16)
+        headers = {"User-Agent": GAME_AGENT, "Content-Type": "application/x-www-form-urlencoded"}
+        if forwarded is not None:
+            headers["X-Forwarded-For"] = forwarded
+        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        connection.request("POST", "/v1/announce", body=urlencode(form).encode(), headers=headers)
+        status = connection.getresponse().status
+        connection.close()
+        return status
+
+    def test_default_on_loopback_counts_each_client(self):
+        node = self.serve()
+        self.assertTrue(node.behind_proxy)
+        # (four games an address: each client has its own four)
+        self.assertEqual([self.announce("198.51.100.1") for _ in range(5)], [200, 200, 200, 200, 403])
+        self.assertEqual([self.announce("198.51.100.2") for _ in range(5)], [200, 200, 200, 200, 403])
+        # (the last address is the one the proxy saw; what a client wrote before it is not used)
+        self.assertEqual(self.announce("203.0.113.9, 198.51.100.1"), 403)
+        self.assertEqual({game["address"] for game in node.games.games.values()}, {"198.51.100.1", "198.51.100.2"})
+        # (not an address: the connection's own)
+        self.assertEqual(self.announce("not an address"), 200)
+        self.assertIn("127.0.0.1", {game["address"] for game in node.games.games.values()})
+        self.assertEqual(self.said, [])
+
+    def test_off_says_so_once(self):
+        node = self.serve(behind_proxy=False)
+        self.assertFalse(node.behind_proxy)
+        self.assertEqual([self.announce("198.51.100.1") for _ in range(4)], [200] * 4)
+        self.assertEqual(self.announce("198.51.100.2"), 403)
+        self.assertEqual({game["address"] for game in node.games.games.values()}, {"127.0.0.1"})
+        self.assertEqual(len(self.said), 1)
+        self.assertIn("node.behind_proxy", self.said[0])
+
+    def test_setting(self):
+        def of(**node_settings):
+            settings = config.load("", environ={})
+            settings["node"].update(node_settings)
+            config.check(settings)
+            return config.behind_proxy(settings)
+        self.assertTrue(of())
+        self.assertTrue(of(address="::1"))
+        self.assertTrue(of(address="localhost"))
+        self.assertFalse(of(address="0.0.0.0"))
+        self.assertFalse(of(address="192.0.2.7"))
+        self.assertTrue(of(address="0.0.0.0", behind_proxy=True))
+        self.assertFalse(of(behind_proxy=False))
+        self.assertFalse(of(behind_proxy="false"))
+        self.assertTrue(of(address="0.0.0.0", behind_proxy="true"))
+        with self.assertRaises(config.ConfigError):
+            of(behind_proxy="sometimes")
+
+
 def closed(connection) -> bool:
     """whether the other side closed the connection unanswered"""
     try:

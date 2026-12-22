@@ -77,6 +77,12 @@ python3 node/federation.py check --list networks.json --list-key <hex> --home ex
     --home-root <hex> --issuer <CISS hex> --device <CDEV hex>
 ```
 
+Behind a reverse proxy the node needs each client's own address: request
+limits and the game list go by it. On the loopback address (the default)
+it takes the address from `X-Forwarded-For` on requests from this machine,
+so the proxy must set that header itself. `node.behind_proxy` in
+config.example.toml says more.
+
 Tests:
 
 ```

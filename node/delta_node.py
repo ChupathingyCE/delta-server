@@ -48,6 +48,7 @@ SPDX-License-Identifier: MIT
 """
 
 import argparse
+import ipaddress
 import io
 import json
 import socket
@@ -120,6 +121,8 @@ class Node:
         self.settings = settings
         self.log = log
         self.domain = settings["node"]["domain"]
+        self.behind_proxy = config.behind_proxy(settings)
+        self.forwarded_warned = False
         database_path = settings["node"]["database"]
         if database_path == ":memory:":
             self.data = None
@@ -239,6 +242,15 @@ class Node:
                 "services": {"list": True, "identity": self.identity is not None, "social": True,
                              "doorbell": self.doorbell is not None, "legacy_table": self.table is not None}}
 
+    def warn_forwarded(self):
+        """said once: a reverse proxy is sending requests and
+        node.behind_proxy is false, so every client counts as one address"""
+        if not self.forwarded_warned:
+            self.forwarded_warned = True
+            self.log("config: requests arrive with X-Forwarded-For from this machine, and node.behind_proxy is "
+                     "false: every client is counted as one address (one request limit, one set of listed "
+                     "games). Set node.behind_proxy = true behind a reverse proxy.")
+
     def start(self):
         if self.table is not None:
             self.table.start()
@@ -327,11 +339,21 @@ class Handler(BaseHTTPRequestHandler):
         super().end_headers()
 
     def client_address_text(self) -> str:
+        """the client's address: the connection's, or behind a reverse proxy
+        on this machine (config.behind_proxy) the last one X-Forwarded-For
+        names, the one the proxy saw. Limits and the list's listings go by
+        it, so each client must have its own"""
         address = self.client_address[0]
         forwarded = self.headers.get("X-Forwarded-For")
-        if forwarded and self.node.settings["node"]["behind_proxy"] and address in self.trusted_proxies:
-            address = forwarded.split(",")[-1].strip()
-        return address
+        if not forwarded or address not in self.trusted_proxies:
+            return address
+        if not self.node.behind_proxy:
+            self.node.warn_forwarded()
+            return address
+        try:
+            return str(ipaddress.ip_address(forwarded.split(",")[-1].strip()))
+        except ValueError:
+            return address
 
     def host(self) -> str:
         host = self.headers.get("Host", "").strip().lower()
@@ -818,6 +840,12 @@ def main(argv=None) -> int:
     node.start()
     httpd = make_server(node, settings["node"]["address"], settings["node"]["port"])
     print(f"delta-server {VERSION}: {node.domain} on port {httpd.server_address[1]}", flush=True)
+    if node.behind_proxy:
+        print("clients' addresses: from X-Forwarded-For on requests from this machine (a reverse proxy in front)",
+              flush=True)
+    elif config.loopback(settings["node"]["address"]):
+        print("clients' addresses: every request counts as this machine's (node.behind_proxy is false on the "
+              "loopback address)", flush=True)
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:
