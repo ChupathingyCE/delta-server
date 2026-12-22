@@ -13,7 +13,7 @@ taken from, and stays the live service.
 
 ## Status
 
-Early, and private until a security review. It starts, serves the node's
+Early. It starts, serves the node's
 paths on the loopback address, and its tests pass. Do not run it on the
 internet yet.
 
