@@ -15,6 +15,7 @@ SPDX-FileCopyrightText: 2026 Milenko x Horrible Dev
 SPDX-License-Identifier: MIT
 """
 
+import hashlib
 import ipaddress
 import re
 import threading
@@ -23,12 +24,21 @@ from urllib.parse import parse_qs
 
 import blocked_names
 import delta_list
+import ed25519
 import game_list_rules
 import mcc_maps
 import titles
 
 EXPIRY = 75
 MAXIMUM_GAMES = 512
+# how many of those may be games whose announcement is not signed by its
+# invite's host key (host_signed): the rest of the list is kept for signed ones
+MAXIMUM_UNSIGNED_GAMES = 384
+# an announcement signed by its invite's host key (host_signed): the label
+# signed before the invite and the time, and how far that time may be from
+# this node's clock
+ANNOUNCE_SIGNATURE_LABEL = b"delta-announce-1"
+ANNOUNCE_SIGNATURE_WINDOW = 300
 MAXIMUM_GAMES_PER_ADDRESS = 4
 REQUESTS_PER_MINUTE = 240
 MAXIMUM_BODY = 2048
@@ -82,7 +92,8 @@ CONSOLE_PATH = "/v1/console/games"
 # the ping anchors' lines (list.anchors_file): "anchor<TAB>host<TAB>port<TAB>regions",
 # host names only, never an address
 ANCHOR_LINE = re.compile(r"anchor\t[A-Za-z0-9.-]{1,63}\t\d{1,5}\t[A-Z]{2}(?:-[A-Z]{2})?(?:,[A-Z]{2}(?:-[A-Z]{2})?)*")
-PRIVATE_FIELDS = ("address", "host_address", "time", "listed", "reported", "expires_in", "host_report", "official")
+PRIVATE_FIELDS = ("address", "host_address", "time", "listed", "reported", "expires_in", "host_report", "official",
+                  "signed_time")
 ENGINE_NUMBERS = {"ctf": 1, "slayer": 2, "oddball": 3, "king": 4, "race": 5, "bomb": 6}
 CAMPAIGN_MAPS = ("a10", "a30", "a50", "b30", "b40", "c10", "c20", "c40", "d20", "d40")
 
@@ -334,6 +345,37 @@ def publicly_listed(game: dict) -> bool:
     return not blocked_names.blocked(game.get("name")) and game_list_rules.broker_listed(game)
 
 
+def key_slot(key: bytes):
+    """the slot (an invite's host part) of an Ed25519 key, in hex: the first
+    16 bytes of SHA-256 of its X25519 form; None for a key of small order"""
+    x25519 = ed25519.to_x25519(key)
+    if x25519 is None:
+        return None
+    return hashlib.sha256(x25519).hexdigest()[:32]
+
+
+def host_signed(form: dict, invite: str, unix_now: float = None) -> bool:
+    """whether an announcement is signed by its invite's host: host_key (the
+    Ed25519 key, 64 hex digits) whose slot (key_slot) is the invite's first
+    32 hex digits, host_time (Unix seconds, within ANNOUNCE_SIGNATURE_WINDOW
+    of this node's clock) and host_signature (128 hex digits) of
+    ANNOUNCE_SIGNATURE_LABEL, the invite (lowercase) and host_time, each
+    after a newline"""
+    key, stamp, signature = (str(form.get(name, "")).strip().lower()
+                             for name in ("host_key", "host_time", "host_signature"))
+    if not (re.fullmatch(r"[0-9a-f]{64}", key) and re.fullmatch(r"[0-9]{1,12}", stamp)
+            and re.fullmatch(r"[0-9a-f]{128}", signature)):
+        return False
+    unix_now = time.time() if unix_now is None else unix_now
+    if abs(int(stamp) - int(unix_now)) > ANNOUNCE_SIGNATURE_WINDOW:
+        return False
+    key = bytes.fromhex(key)
+    if key_slot(key) != invite[:32]:
+        return False
+    message = ANNOUNCE_SIGNATURE_LABEL + f"\n{invite}\n{stamp}".encode()
+    return ed25519.verify(key, message, bytes.fromhex(signature))
+
+
 def parse_announce(form: dict) -> dict:
     """an announcement's form fields, checked (list_server.py's POST
     /v1/announce): ValueError for a bad one"""
@@ -362,6 +404,10 @@ def parse_announce(form: dict) -> dict:
         raise ValueError("bad invite")
     if not fields["map"]:
         raise ValueError("bad map")
+    # (newer builds': the invite's host key's signature, host_signed; its
+    # time, Unix seconds, if signed, else 0)
+    fields["host_signed"] = int(form["host_time"]) if "host_signature" in form and \
+        host_signed(form, fields["invite"]) else 0
     return fields
 
 
@@ -378,6 +424,7 @@ class GameList:
         self.games = {}  # invite -> record
         self.requests = {}  # address -> [times]
         self.games_per_address = games_per_address
+        self.unsigned_games = MAXIMUM_UNSIGNED_GAMES
         self.region = region
         self.clock = clock
         # (OpenCE broker slots whose listing has a password: none here yet,
@@ -431,12 +478,24 @@ class GameList:
             "host_address": address,
             "time": now,
             "listed": now,
+            # (the time its host signed, host_signed; 0: not signed)
+            "signed_time": int(fields.get("host_signed") or 0),
         }
         with self.lock:
             existing = self.games.get(invite)
             if existing and existing["address"] != address:
-                return "the invite is listed from another address"
+                if not self.signed_newer(record, existing):
+                    return "the invite is listed from another address"
+                # (its host, signing, takes back a listing announced from
+                # elsewhere: one unsigned, or signed earlier)
+                record["listed"] = existing.get("listed", record["listed"])
+                record["verified"] = False
+                self.games[invite] = record
+                return ""
             if existing:
+                # (an unsigned announcement from the address a signed one
+                # came from keeps that signature's time)
+                record["signed_time"] = max(record["signed_time"], existing.get("signed_time", 0))
                 record["listed"] = existing.get("listed", record["listed"])
                 record["verified"] = existing.get("verified", False)
                 self.games[invite] = record
@@ -446,11 +505,25 @@ class GameList:
                 return "too many games from this address"
             if len(self.games) >= MAXIMUM_GAMES:
                 return "the list is full"
+            # (part of the list is kept for games signed by their hosts)
+            if not record["signed_time"] and \
+                    sum(1 for g in self.games.values() if not g.get("signed_time")) >= self.unsigned_games:
+                return "the list is full"
             # (TODO: the site probes a new game and marks it verified once
             # reached; a node without a probe lists it unverified)
             record["verified"] = False
             self.games[invite] = record
             return ""
+
+    @staticmethod
+    def signed_newer(record: dict, existing: dict) -> bool:
+        """whether an announcement from another address than a listing's
+        takes its place: signed (host_signed), and the listing not signed,
+        or signed with an older time. The signature covers only the invite
+        and the time, so a copy of one (the same time, or older) never takes
+        the listing, and the host's next announcement, of a newer time,
+        takes it back"""
+        return record["signed_time"] > existing.get("signed_time", 0)
 
     def withdraw(self, address: str, invite: str):
         with self.lock:
