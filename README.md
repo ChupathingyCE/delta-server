@@ -159,6 +159,13 @@ from `DELTA_DOORBELL_PASSWORD`. Any string setting can also be set as
 - **More node parts**: the probe, console Link Profile, server control,
   server badges and the stats pages. INVENTORY.md lists them.
 
+## Questions
+
+Running a node or building a client: #run-a-network on the Chupathingy
+Discord. The spec itself: #open-network-spec, or an issue on
+[delta-spec](https://github.com/ChupathingyCE/delta-spec/issues). Bugs in
+this server: an issue here.
+
 ## License
 
 MIT (LICENSE). `node/ed25519.py` also carries the RFC 8032
