@@ -28,6 +28,7 @@ The site keeps running as it is. Nothing here changes it or what it serves.
 | `friends.py` | Friends, requests, blocks, social privacy, game invites | As is (SPDX header added) |
 | `party.py` | Parties (memory only) | As is |
 | `titles.py` | Titles (which game a copy plays): the list by title, presence title and activity | As is |
+| `matchmaking.py`, `matchmaking/playlists.json` | Matchmaking: playlists per title (map sets, `has`, `needs`, `category`, `min_players`, `skip_after_veto`, bots after a wait), the queue, matches on pool servers, signed match tickets (CMTK), the rows kept for ratings later | As is, with the site's switches turned into `[matchmaking]` settings. The pool comes from `matchmaking.pool_file`, and pool servers poll `POST /v1/match/server` with a token, since the node has no Delta Control yet |
 | `services.py` | The Delta services' table: which are live, which planned; planned paths answer 501 | New here |
 | `doorbell.py` | The doorbell: MQTT rings to game copies | As is |
 | `clans.py` | Clans, ranks, invites, emblems | As is |

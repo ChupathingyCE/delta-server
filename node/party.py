@@ -552,6 +552,18 @@ class Parties:
                 answer["go"]["title"] = go["title"]  # (another title's game: the copy offers a restart into it)
         return answer
 
+    def members_of(self, key: str):
+        """a member's party for matchmaking (matchmaking.py): None, or
+        {"id", "leader" (its member key, None while it has no leader),
+        "members" [member keys, the leader first]}"""
+        with self.lock:
+            self._expire()
+            party = self._party_of(key)
+            if not party:
+                return None
+            members = sorted(party["members"], key=lambda k: (k != party["leader"], party["members"][k]["joined"]))
+            return {"id": party["id"], "leader": party["leader"], "members": members}
+
     def invites_for(self, player_id: str) -> list:
         """the party invites waiting for a profile, newest first: [{"party",
         "from" (the inviter's profile ID), "size", "time", "expires"}]"""

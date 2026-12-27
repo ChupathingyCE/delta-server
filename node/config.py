@@ -51,6 +51,13 @@ DEFAULTS = {
         "roots_file": "",
         "networks_file": "",
     },
+    "matchmaking": {
+        "enabled": False,
+        "playlists_file": "",
+        "gates": [],
+        "ticket_key_file": "",
+        "pool_file": "",
+    },
     "doorbell": {
         "key_file": "",
         "brokers": [],
@@ -120,7 +127,21 @@ def check(settings: dict) -> None:
     for key in settings["delta_table"]["keys"] + settings["game_files"]["keys"] + settings["identity"]["roots"]:
         if not re.fullmatch(r"[0-9a-fA-F]{64}", str(key)):
             raise ConfigError("public keys are 64 hex digits each")
+    check_matchmaking(settings)
     check_federation(settings)
+
+
+def check_matchmaking(settings: dict) -> None:
+    section = settings["matchmaking"]
+    if isinstance(section["enabled"], str) and section["enabled"].lower() in ("true", "false"):
+        section["enabled"] = section["enabled"].lower() == "true"
+    if not isinstance(section["enabled"], bool):
+        raise ConfigError("matchmaking.enabled is true or false")
+    if not isinstance(section["gates"], list) or not all(isinstance(g, str) for g in section["gates"]):
+        raise ConfigError("matchmaking.gates is a list of names")
+    for name in ("playlists_file", "ticket_key_file", "pool_file"):
+        if not isinstance(section[name], str):
+            raise ConfigError(f"matchmaking.{name} is a string")
 
 
 def check_federation(settings: dict) -> None:

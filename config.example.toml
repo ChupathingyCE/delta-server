@@ -87,6 +87,26 @@ roots_file = ""
 # writes them. Served as they are; games check the signature themselves.
 networks_file = ""
 
+[matchmaking]
+# Matchmaking (/v1/match): playlists, a queue for players and parties, and
+# matches put together on the dedicated servers of your pool. Off unless
+# true.
+enabled = false
+# The playlists (matchmaking.py says the format). "" is the sample in
+# node/matchmaking/playlists.json: stock maps for Halo 1, 2 and 3.
+playlists_file = ""
+# Playlists that say a "gate" are left out unless it is named here, for
+# example ["file_sets"] for the Xbox and Xbox 360 files' playlists.
+gates = []
+# The key that signs match tickets (64 hex digits, made at first start if
+# missing); "" is <data>/match_ticket.key. Keep it out of the repository.
+ticket_key_file = ""
+# Your pool: one "<server ID> <token>" a line (a server ID is "s" and 16 hex
+# digits; a token 32 characters or more). Each pool server polls
+# POST /v1/match/server with "Authorization: Bearer <token>". The pool is
+# exactly the servers listed. Keep this file out of the repository.
+pool_file = ""
+
 [doorbell]
 # The doorbell: rings game copies over MQTT when their friends state
 # changes. Off unless key_file and brokers are both set.

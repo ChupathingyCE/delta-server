@@ -34,6 +34,10 @@ has the same part:
     GET  /v1/presence               {"online": n}
     POST /v1/social/state, /v1/social/join, /v1/social/invite, /v1/party
     POST /v1/game/friends, /v1/game/clan
+    GET  /v1/match[?title=][&has=]  matchmaking's playlists and ticket key, with matchmaking.enabled
+    POST /v1/match                  the game's search, cancel, joined, failed (matchmaking.py)
+    POST /v1/match/server           a pool server's poll: {"server_id", "match"} with its token
+                                    (Authorization: Bearer ...) -> {"match"?, "match_cancel"?, "match_done"?}
     GET  /v1/services               {"version": 1, "services"}: live and planned (services.py)
     *    the planned services' paths 501 {"error", "reason": "not_yet", "service"}
 
@@ -51,6 +55,8 @@ SPDX-License-Identifier: MIT
 """
 
 import argparse
+import hashlib
+import hmac
 import ipaddress
 import io
 import json
@@ -81,6 +87,7 @@ import friends  # noqa: E402
 import game_list  # noqa: E402
 import game_list_rules  # noqa: E402
 import identity  # noqa: E402
+import matchmaking  # noqa: E402
 import party  # noqa: E402
 import services  # noqa: E402
 import social  # noqa: E402
@@ -115,6 +122,9 @@ SECURITY_HEADERS = (
 IDENTITY_POST_PATHS = ("/v1/identity/legacy/enroll", "/v1/identity/refresh", "/v1/identity/token",
                        "/v1/identity/device/start", "/v1/identity/device/poll", "/v1/identity/device/confirm",
                        "/v1/identity/device/signout", "/v1/identity/devices", "/v1/identity/device/revoke")
+# a pool server's poll: its status's match, with a result of up to 64 players
+MATCH_SERVER_BODY = 16384
+
 SOCIAL_PATHS = ("/v1/social/state", "/v1/social/join", "/v1/social/invite", "/v1/party")
 
 
@@ -177,6 +187,8 @@ class Node:
                 raise config.ConfigError("delta_table.source needs delta_table.keys (the table's public keys)")
             self.table = delta_table.Puller(self.data, source=source, keys=keys, log=log)
         self.files, self.files_puller = self._game_files(log)
+        self.matchmaking, self.pool_tokens = self._matchmaking(log)
+        self.ticking = False
 
     def _game_files(self, log):
         """the game files' store and puller (game_files.source and keys), or
@@ -189,6 +201,47 @@ class Node:
         keys = {("primary" if n == 0 else f"recovery{n}"): bytes.fromhex(key) for n, key in enumerate(settings["keys"])}
         return (game_files.Store(self.data, keys),
                 game_files.Puller(self.data, source=settings["source"], keys=keys, log=log))
+
+    def _matchmaking(self, log):
+        """matchmaking (matchmaking.py) with matchmaking.enabled: the queue
+        and its pool, from matchmaking.pool_file ("<server ID> <token>" a
+        line; the pool is exactly the servers listed). (None, {}) when off"""
+        settings = self.settings["matchmaking"]
+        if not settings["enabled"]:
+            return None, {}
+        key_file = settings["ticket_key_file"] or (str(self.data / "match_ticket.key") if self.data else "")
+        if not key_file:
+            raise config.ConfigError("matchmaking needs matchmaking.ticket_key_file, or a data folder")
+        playlists = matchmaking.load_playlists(settings["playlists_file"] or matchmaking.PLAYLISTS_FILE,
+                                               gates=frozenset(settings["gates"]))
+        made = matchmaking.Matchmaking(self.database, self.lock, matchmaking.load_seed(key_file),
+                                       playlists=playlists, party_of=self.parties.members_of,
+                                       log=lambda text: log(text))
+        tokens = {}
+        if settings["pool_file"]:
+            for number, line in enumerate(Path(settings["pool_file"]).read_text().splitlines(), 1):
+                line = line.strip()
+                if not line or line.startswith("#"):
+                    continue
+                server_id, _, token = line.partition(" ")
+                token = token.strip()
+                if not matchmaking.SERVER_ID.match(server_id) or len(token) < 32:
+                    raise config.ConfigError(f"matchmaking.pool_file line {number}: \"s<16 hex digits> <token, "
+                                             f"32 characters or more>\"")
+                tokens[server_id] = hashlib.sha256(token.encode()).digest()
+        for entry in made.pool_view():
+            if entry["server_id"] not in tokens:
+                made.set_pool(entry["server_id"], False, "pool_file")
+        for server_id in tokens:
+            made.set_pool(server_id, True, "pool_file")
+        log(f"matchmaking on: {len(made.playlists)} playlists, {len(tokens)} pool servers")
+        return made, tokens
+
+    def pool_server(self, authorization: str, server_id: str) -> bool:
+        """whether a pool server's poll carries its own token"""
+        token = authorization[7:].strip() if authorization.startswith("Bearer ") else ""
+        known = self.pool_tokens.get(server_id)
+        return bool(known and token) and hmac.compare_digest(known, hashlib.sha256(token.encode()).digest())
 
     def _doorbell(self):
         settings = self.settings["doorbell"]
@@ -258,7 +311,8 @@ class Node:
                 "federation": self.roots_json is not None,
                 "services": {"list": True, "identity": self.identity is not None, "social": True,
                              "doorbell": self.doorbell is not None, "legacy_table": self.table is not None,
-                             "game_files": self.files is not None}}
+                             "game_files": self.files is not None,
+                             "matchmaking": self.matchmaking is not None}}
 
     def warn_forwarded(self):
         """said once: a reverse proxy is sending requests and
@@ -274,8 +328,20 @@ class Node:
             self.table.start()
         if self.files_puller is not None:
             self.files_puller.start()
+        if self.matchmaking is not None and not self.ticking:
+            self.ticking = True
+            threading.Thread(target=self._tick, daemon=True).start()
+
+    def _tick(self):
+        while self.ticking:
+            try:
+                self.matchmaking.tick()
+            except Exception as problem:  # (the queue must keep going)
+                self.log(f"matchmaking: {type(problem).__name__}: {problem}")
+            time.sleep(matchmaking.TICK)
 
     def close(self):
+        self.ticking = False
         if self.doorbell is not None:
             self.doorbell.stop()
         self.database.close()
@@ -438,8 +504,8 @@ class Handler(BaseHTTPRequestHandler):
             return None
         return self.rfile.read(length)
 
-    def read_json(self):
-        raw = self.read_body()
+    def read_json(self, most: int = MAXIMUM_BODY):
+        raw = self.read_body(most)
         if raw is None:
             return None
         try:
@@ -557,6 +623,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply_json(200, {"online": node.accounts.presence_online()})
         if path == "/v1/services":
             return self.reply_json(200, {"version": services.VERSION, "services": services.directory()})
+        if path == "/v1/match" and node.matchmaking is not None:
+            fields = {k: v[0] for k, v in parse_qs(query).items()}
+            has = matchmaking.clean_has((fields.get("has") or "").split(",")[:matchmaking.MOST_SETS])
+            return self.reply_json(200, node.matchmaking.public_view(titles.clean(fields.get("title")), has))
         if services.not_yet(path):
             return self.reply_json(501, services.not_yet(path))
         return self.reply(404, "not found\n")
@@ -584,6 +654,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.social_request(path, address)
         if path in ("/v1/game/friends", "/v1/game/clan"):
             return self.game_request(path, address)
+        if path == "/v1/match" and node.matchmaking is not None:
+            return self.match_request(address)
+        if path == "/v1/match/server" and node.matchmaking is not None:
+            return self.match_server_request()
         if services.not_yet(path):
             return self.reply_json(501, services.not_yet(path))
         return self.reply(404, "not found\n")
@@ -681,6 +755,43 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(400, "bad request\n")
         answer = self.node.accounts.note_presence(game_id, invite, address, title, activity)
         return self.reply(200 if answer else 429, (answer or "too many requests") + "\n")
+
+    def match_request(self, address: str):
+        """POST /v1/match (matchmaking.py) from the game: a profile's copy or
+        a guest's (a copy linked to no profile), counted by its member key
+        and its address (never kept)"""
+        node = self.node
+        body = self.read_json()
+        if body is None:
+            return self.reply_json(400, {"error": "bad request"})
+        if not self.from_game():
+            return self.reply_json(403, {"error": "not the game"})
+        game_id, refused = self.copy_of(body, "social")
+        if refused:
+            return self.reply_json(*refused)
+        found = node.accounts.profile_of_game(game_id)
+        if found and found[1]:
+            return self.reply_json(403, {"error": LOCKED_ERROR})
+        member = "p:" + found[0] if found else "c:" + game_id
+        if not node.matchmaking.allow(member, game_list.rate_key(address)):
+            return self.reply_json(429, {"error": "Too many tries. Wait a minute.", "reason": "busy"})
+        try:
+            return self.reply_json(200, node.matchmaking.request(member, body))
+        except matchmaking.Refused as refused:
+            return self.reply_json(refused.status, {"error": refused.message, "reason": refused.reason})
+
+    def match_server_request(self):
+        """POST /v1/match/server: a pool server's poll, {"server_id",
+        "match" (its status's)}, with its token from matchmaking.pool_file"""
+        node = self.node
+        body = self.read_json(MATCH_SERVER_BODY)
+        if body is None or not isinstance(body.get("server_id"), str):
+            return self.reply_json(400, {"error": "bad request"})
+        server_id = body["server_id"]
+        if not node.pool_server(self.headers.get("Authorization", ""), server_id):
+            return self.reply_json(401, {"error": "not a pool server"})
+        node.matchmaking.server_polled(server_id, matchmaking.clean_match(body.get("match")))
+        return self.reply_json(200, dict(node.matchmaking.answer_for(server_id), poll_seconds=matchmaking.POLL_SECONDS))
 
     def social_request(self, path: str, address: str):
         """/v1/social/* and /v1/party from the game (list_server.py's

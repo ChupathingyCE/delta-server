@@ -1,0 +1,1229 @@
+{
+ "playlists": [
+  {
+   "id": "rumble",
+   "name": "Rumble",
+   "teams": 0,
+   "min_players": 2,
+   "max_players": 8,
+   "largest_party": 8,
+   "entries": [
+    {
+     "map": "chillout",
+     "game_type": "mm_rumble",
+     "weight": 1
+    },
+    {
+     "map": "prisoner",
+     "game_type": "mm_rumble",
+     "weight": 1
+    },
+    {
+     "map": "carousel",
+     "game_type": "mm_rumble",
+     "weight": 1
+    },
+    {
+     "map": "wizard",
+     "game_type": "mm_rumble",
+     "weight": 1
+    },
+    {
+     "map": "hangemhigh",
+     "game_type": "mm_rumble",
+     "weight": 1
+    }
+   ]
+  },
+  {
+   "id": "team_slayer",
+   "name": "Team Slayer",
+   "teams": 2,
+   "min_players": 4,
+   "max_players": 8,
+   "largest_party": 4,
+   "entries": [
+    {
+     "map": "beavercreek",
+     "game_type": "mm_tslayer",
+     "weight": 1
+    },
+    {
+     "map": "damnation",
+     "game_type": "mm_tslayer",
+     "weight": 1
+    },
+    {
+     "map": "putput",
+     "game_type": "mm_tslayer",
+     "weight": 1
+    },
+    {
+     "map": "ratrace",
+     "game_type": "mm_tslayer",
+     "weight": 1
+    }
+   ]
+  },
+  {
+   "id": "objective",
+   "name": "Team Objective",
+   "teams": 2,
+   "min_players": 4,
+   "max_players": 8,
+   "largest_party": 4,
+   "entries": [
+    {
+     "map": "hangemhigh",
+     "game_type": "mm_ctf",
+     "weight": 1
+    },
+    {
+     "map": "boardingaction",
+     "game_type": "mm_ctf",
+     "weight": 1
+    },
+    {
+     "map": "longest",
+     "game_type": "mm_ctf",
+     "weight": 1
+    },
+    {
+     "map": "damnation",
+     "game_type": "mm_ctf",
+     "weight": 1
+    },
+    {
+     "map": "chillout",
+     "game_type": "mm_ctf",
+     "weight": 1
+    }
+   ]
+  },
+  {
+   "id": "big_team",
+   "name": "Big Team",
+   "needs": "ce",
+   "teams": 2,
+   "min_players": 8,
+   "max_players": 16,
+   "largest_party": 8,
+   "entries": [
+    {
+     "map": "bloodgulch",
+     "game_type": "mm_btb_ts",
+     "weight": 1
+    },
+    {
+     "map": "deathisland@ce",
+     "game_type": "mm_ce_ts",
+     "weight": 1,
+     "needs": "ce"
+    },
+    {
+     "map": "sidewinder",
+     "game_type": "mm_btb_ts",
+     "weight": 1
+    },
+    {
+     "map": "infinity@ce",
+     "game_type": "mm_ce_ts",
+     "weight": 1,
+     "needs": "ce"
+    },
+    {
+     "map": "bloodgulch",
+     "game_type": "mm_btb_ctf",
+     "weight": 1
+    },
+    {
+     "map": "dangercanyon@ce",
+     "game_type": "mm_ce_ts",
+     "weight": 1,
+     "needs": "ce"
+    },
+    {
+     "map": "sidewinder",
+     "game_type": "mm_btb_ctf",
+     "weight": 1
+    }
+   ]
+  },
+  {
+   "id": "h2_rumble_pit",
+   "name": "Rumble Pit",
+   "title": "halo2",
+   "needs": "mcc",
+   "teams": 0,
+   "min_players": 2,
+   "max_players": 8,
+   "largest_party": 1,
+   "entries": [
+    {
+     "map": "lockout",
+     "game_type": "slayer",
+     "weight": 1
+    },
+    {
+     "map": "midship",
+     "game_type": "slayer",
+     "weight": 1
+    },
+    {
+     "map": "ascension",
+     "game_type": "slayer",
+     "weight": 1
+    },
+    {
+     "map": "beavercreek",
+     "game_type": "slayer",
+     "weight": 1
+    },
+    {
+     "map": "warlock",
+     "game_type": "slayer",
+     "weight": 1
+    },
+    {
+     "map": "gemini",
+     "game_type": "slayer",
+     "weight": 1
+    },
+    {
+     "map": "turf",
+     "game_type": "slayer",
+     "weight": 1
+    },
+    {
+     "map": "cyclotron",
+     "game_type": "slayer",
+     "weight": 1
+    },
+    {
+     "map": "elongation",
+     "game_type": "slayer",
+     "weight": 1
+    }
+   ]
+  },
+  {
+   "id": "h2_team_slayer",
+   "name": "Team Slayer",
+   "title": "halo2",
+   "needs": "mcc",
+   "teams": 2,
+   "min_players": 4,
+   "max_players": 8,
+   "largest_party": 4,
+   "entries": [
+    {
+     "map": "coagulation",
+     "game_type": "team_slayer",
+     "weight": 1
+    },
+    {
+     "map": "zanzibar",
+     "game_type": "team_slayer",
+     "weight": 1
+    },
+    {
+     "map": "headlong",
+     "game_type": "team_slayer",
+     "weight": 1
+    },
+    {
+     "map": "burial_mounds",
+     "game_type": "team_slayer",
+     "weight": 1
+    },
+    {
+     "map": "midship",
+     "game_type": "team_slayer",
+     "weight": 1
+    },
+    {
+     "map": "lockout",
+     "game_type": "team_slayer",
+     "weight": 1
+    },
+    {
+     "map": "ascension",
+     "game_type": "team_slayer",
+     "weight": 1
+    },
+    {
+     "map": "foundation",
+     "game_type": "team_slayer",
+     "weight": 1
+    },
+    {
+     "map": "colossus",
+     "game_type": "team_slayer",
+     "weight": 1
+    }
+   ]
+  },
+  {
+   "id": "h2_team_skirmish",
+   "name": "Team Skirmish",
+   "title": "halo2",
+   "needs": "mcc",
+   "teams": 2,
+   "min_players": 4,
+   "max_players": 8,
+   "largest_party": 2,
+   "entries": [
+    {
+     "map": "midship",
+     "game_type": "ctf",
+     "weight": 1
+    },
+    {
+     "map": "lockout",
+     "game_type": "king",
+     "weight": 1
+    },
+    {
+     "map": "ascension",
+     "game_type": "oddball",
+     "weight": 1
+    },
+    {
+     "map": "beavercreek",
+     "game_type": "team_slayer",
+     "weight": 1
+    },
+    {
+     "map": "warlock",
+     "game_type": "king",
+     "weight": 1
+    },
+    {
+     "map": "gemini",
+     "game_type": "juggernaut",
+     "weight": 1
+    },
+    {
+     "map": "colossus",
+     "game_type": "ctf",
+     "weight": 1
+    }
+   ]
+  },
+  {
+   "id": "h2_big_team",
+   "name": "Big Team Battle",
+   "title": "halo2",
+   "needs": "mcc",
+   "teams": 2,
+   "min_players": 8,
+   "max_players": 16,
+   "largest_party": 8,
+   "entries": [
+    {
+     "map": "coagulation",
+     "game_type": "slayer",
+     "weight": 1
+    },
+    {
+     "map": "coagulation",
+     "game_type": "ctf",
+     "weight": 1
+    },
+    {
+     "map": "headlong",
+     "game_type": "team_slayer",
+     "weight": 1
+    },
+    {
+     "map": "zanzibar",
+     "game_type": "slayer",
+     "weight": 1
+    },
+    {
+     "map": "zanzibar",
+     "game_type": "assault",
+     "weight": 1
+    },
+    {
+     "map": "burial_mounds",
+     "game_type": "team_slayer",
+     "weight": 1
+    },
+    {
+     "map": "waterworks",
+     "game_type": "ctf",
+     "weight": 1
+    }
+   ]
+  },
+  {
+   "id": "h3_lone_wolves",
+   "name": "Lone Wolves",
+   "title": "halo3",
+   "needs": "mcc",
+   "teams": 0,
+   "min_players": 2,
+   "max_players": 8,
+   "largest_party": 1,
+   "entries": [
+    {
+     "map": "guardian",
+     "game_type": "slayer",
+     "weight": 1
+    },
+    {
+     "map": "construct",
+     "game_type": "slayer",
+     "weight": 1
+    },
+    {
+     "map": "chill",
+     "game_type": "slayer",
+     "weight": 1
+    },
+    {
+     "map": "isolation",
+     "game_type": "slayer",
+     "weight": 1
+    },
+    {
+     "map": "cyberdyne",
+     "game_type": "slayer",
+     "weight": 1
+    },
+    {
+     "map": "shrine",
+     "game_type": "slayer",
+     "weight": 1
+    }
+   ]
+  },
+  {
+   "id": "h3_team_slayer",
+   "name": "Team Slayer",
+   "title": "halo3",
+   "needs": "mcc",
+   "teams": 2,
+   "min_players": 4,
+   "max_players": 8,
+   "largest_party": 4,
+   "entries": [
+    {
+     "map": "cyberdyne",
+     "game_type": "team_slayer",
+     "weight": 1
+    },
+    {
+     "map": "construct",
+     "game_type": "team_slayer",
+     "weight": 1
+    },
+    {
+     "map": "guardian",
+     "game_type": "team_slayer",
+     "weight": 1
+    },
+    {
+     "map": "chill",
+     "game_type": "team_slayer",
+     "weight": 1
+    },
+    {
+     "map": "isolation",
+     "game_type": "team_slayer",
+     "weight": 1
+    },
+    {
+     "map": "shrine",
+     "game_type": "team_slayer",
+     "weight": 1
+    }
+   ]
+  },
+  {
+   "id": "h3_team_objective",
+   "name": "Team Objective",
+   "title": "halo3",
+   "needs": "mcc",
+   "teams": 2,
+   "min_players": 4,
+   "max_players": 8,
+   "largest_party": 4,
+   "entries": [
+    {
+     "map": "cyberdyne",
+     "game_type": "king",
+     "weight": 1
+    },
+    {
+     "map": "riverworld",
+     "game_type": "ctf",
+     "weight": 1
+    },
+    {
+     "map": "guardian",
+     "game_type": "oddball",
+     "weight": 1
+    },
+    {
+     "map": "construct",
+     "game_type": "king",
+     "weight": 1
+    },
+    {
+     "map": "shrine",
+     "game_type": "ctf",
+     "weight": 1
+    },
+    {
+     "map": "isolation",
+     "game_type": "territories",
+     "weight": 1
+    }
+   ]
+  },
+  {
+   "id": "h3_big_team",
+   "name": "Big Team Battle",
+   "title": "halo3",
+   "needs": "mcc",
+   "teams": 2,
+   "min_players": 8,
+   "max_players": 16,
+   "largest_party": 8,
+   "entries": [
+    {
+     "map": "riverworld",
+     "game_type": "team_slayer",
+     "weight": 1
+    },
+    {
+     "map": "riverworld",
+     "game_type": "ctf",
+     "weight": 1
+    },
+    {
+     "map": "sandbox",
+     "game_type": "team_slayer",
+     "weight": 1
+    },
+    {
+     "map": "snowbound",
+     "game_type": "team_slayer",
+     "weight": 1
+    },
+    {
+     "map": "deadlock",
+     "game_type": "bomb",
+     "weight": 1
+    },
+    {
+     "map": "shrine",
+     "game_type": "team_slayer",
+     "weight": 1
+    }
+   ]
+  },
+  {
+   "id": "h2x_rumble_pit",
+   "name": "Rumble Pit",
+   "title": "halo2",
+   "needs": "xbox",
+   "category": "ranked",
+   "teams": 0,
+   "min_players": 4,
+   "max_players": 8,
+   "largest_party": 1,
+   "ranked": true,
+   "entries": [
+    {
+     "map": "lockout",
+     "game_type": "slayer",
+     "weight": 1
+    },
+    {
+     "map": "midship",
+     "game_type": "slayer",
+     "weight": 1
+    },
+    {
+     "map": "ascension",
+     "game_type": "slayer",
+     "weight": 1
+    },
+    {
+     "map": "beavercreek",
+     "game_type": "slayer",
+     "weight": 1
+    },
+    {
+     "map": "cyclotron",
+     "game_type": "slayer",
+     "weight": 1
+    },
+    {
+     "map": "colossus",
+     "game_type": "slayer",
+     "weight": 1
+    },
+    {
+     "map": "foundation",
+     "game_type": "slayer",
+     "weight": 1
+    }
+   ],
+   "gate": "file_sets"
+  },
+  {
+   "id": "h2x_head_to_head",
+   "name": "Head to Head",
+   "title": "halo2",
+   "needs": "xbox",
+   "category": "ranked",
+   "teams": 0,
+   "min_players": 2,
+   "max_players": 2,
+   "largest_party": 1,
+   "ranked": true,
+   "entries": [
+    {
+     "map": "lockout",
+     "game_type": "slayer",
+     "weight": 1
+    },
+    {
+     "map": "midship",
+     "game_type": "slayer",
+     "weight": 1
+    },
+    {
+     "map": "ascension",
+     "game_type": "slayer",
+     "weight": 1
+    },
+    {
+     "map": "beavercreek",
+     "game_type": "slayer",
+     "weight": 1
+    },
+    {
+     "map": "cyclotron",
+     "game_type": "slayer",
+     "weight": 1
+    },
+    {
+     "map": "foundation",
+     "game_type": "slayer",
+     "weight": 1
+    }
+   ],
+   "gate": "file_sets"
+  },
+  {
+   "id": "h2x_team_slayer",
+   "name": "Team Slayer",
+   "title": "halo2",
+   "needs": "xbox",
+   "category": "ranked",
+   "teams": 2,
+   "min_players": 6,
+   "max_players": 8,
+   "largest_party": 4,
+   "ranked": true,
+   "entries": [
+    {
+     "map": "coagulation",
+     "game_type": "team_slayer",
+     "weight": 1,
+     "min_players": 8
+    },
+    {
+     "map": "zanzibar",
+     "game_type": "team_slayer",
+     "weight": 1,
+     "min_players": 8
+    },
+    {
+     "map": "headlong",
+     "game_type": "team_slayer",
+     "weight": 1,
+     "min_players": 8
+    },
+    {
+     "map": "burial_mounds",
+     "game_type": "team_slayer",
+     "weight": 1
+    },
+    {
+     "map": "midship",
+     "game_type": "team_slayer",
+     "weight": 1
+    },
+    {
+     "map": "lockout",
+     "game_type": "team_slayer",
+     "weight": 1
+    },
+    {
+     "map": "ascension",
+     "game_type": "team_slayer",
+     "weight": 1
+    },
+    {
+     "map": "foundation",
+     "game_type": "team_slayer",
+     "weight": 1
+    },
+    {
+     "map": "colossus",
+     "game_type": "team_slayer",
+     "weight": 1
+    }
+   ],
+   "gate": "file_sets"
+  },
+  {
+   "id": "h2x_team_skirmish",
+   "name": "Team Skirmish",
+   "title": "halo2",
+   "needs": "xbox",
+   "category": "ranked",
+   "teams": 2,
+   "min_players": 6,
+   "max_players": 8,
+   "largest_party": 2,
+   "ranked": true,
+   "entries": [
+    {
+     "map": "midship",
+     "game_type": "ctf",
+     "weight": 1
+    },
+    {
+     "map": "lockout",
+     "game_type": "king",
+     "weight": 1
+    },
+    {
+     "map": "ascension",
+     "game_type": "oddball",
+     "weight": 1
+    },
+    {
+     "map": "beavercreek",
+     "game_type": "team_slayer",
+     "weight": 1
+    },
+    {
+     "map": "colossus",
+     "game_type": "ctf",
+     "weight": 1
+    }
+   ],
+   "gate": "file_sets"
+  },
+  {
+   "id": "h2x_big_team",
+   "name": "Big Team Battle",
+   "title": "halo2",
+   "needs": "xbox",
+   "category": "ranked",
+   "teams": 2,
+   "min_players": 10,
+   "max_players": 16,
+   "largest_party": 5,
+   "ranked": true,
+   "entries": [
+    {
+     "map": "coagulation",
+     "game_type": "slayer",
+     "weight": 1,
+     "min_players": 12
+    },
+    {
+     "map": "coagulation",
+     "game_type": "ctf",
+     "weight": 1,
+     "min_players": 12
+    },
+    {
+     "map": "headlong",
+     "game_type": "team_slayer",
+     "weight": 1,
+     "min_players": 12
+    },
+    {
+     "map": "zanzibar",
+     "game_type": "slayer",
+     "weight": 1,
+     "min_players": 12
+    },
+    {
+     "map": "zanzibar",
+     "game_type": "assault",
+     "weight": 1,
+     "min_players": 12
+    },
+    {
+     "map": "burial_mounds",
+     "game_type": "team_slayer",
+     "weight": 1
+    },
+    {
+     "map": "waterworks",
+     "game_type": "ctf",
+     "weight": 1,
+     "min_players": 12
+    }
+   ],
+   "gate": "file_sets"
+  },
+  {
+   "id": "h2x_social_slayer",
+   "name": "Social Slayer",
+   "title": "halo2",
+   "needs": "xbox",
+   "category": "social",
+   "teams": 2,
+   "min_players": 4,
+   "max_players": 8,
+   "largest_party": 4,
+   "entries": [
+    {
+     "map": "midship",
+     "game_type": "team_slayer",
+     "weight": 1
+    },
+    {
+     "map": "lockout",
+     "game_type": "team_slayer",
+     "weight": 1
+    },
+    {
+     "map": "ascension",
+     "game_type": "team_slayer",
+     "weight": 1
+    },
+    {
+     "map": "beavercreek",
+     "game_type": "team_slayer",
+     "weight": 1
+    },
+    {
+     "map": "colossus",
+     "game_type": "team_slayer",
+     "weight": 1
+    },
+    {
+     "map": "foundation",
+     "game_type": "team_slayer",
+     "weight": 1
+    },
+    {
+     "map": "burial_mounds",
+     "game_type": "team_slayer",
+     "weight": 1
+    },
+    {
+     "map": "headlong",
+     "game_type": "team_slayer",
+     "weight": 1,
+     "min_players": 8
+    },
+    {
+     "map": "zanzibar",
+     "game_type": "team_slayer",
+     "weight": 1,
+     "min_players": 8
+    }
+   ],
+   "gate": "file_sets"
+  },
+  {
+   "id": "h2x_social_rumble",
+   "name": "Social Rumble Pit",
+   "title": "halo2",
+   "needs": "xbox",
+   "category": "social",
+   "teams": 0,
+   "min_players": 2,
+   "max_players": 8,
+   "largest_party": 4,
+   "entries": [
+    {
+     "map": "lockout",
+     "game_type": "slayer",
+     "weight": 1
+    },
+    {
+     "map": "midship",
+     "game_type": "slayer",
+     "weight": 1
+    },
+    {
+     "map": "ascension",
+     "game_type": "slayer",
+     "weight": 1
+    },
+    {
+     "map": "beavercreek",
+     "game_type": "slayer",
+     "weight": 1
+    },
+    {
+     "map": "cyclotron",
+     "game_type": "slayer",
+     "weight": 1
+    },
+    {
+     "map": "colossus",
+     "game_type": "slayer",
+     "weight": 1
+    },
+    {
+     "map": "foundation",
+     "game_type": "slayer",
+     "weight": 1
+    }
+   ],
+   "gate": "file_sets"
+  },
+  {
+   "id": "h3x_lone_wolves",
+   "name": "Lone Wolves",
+   "title": "halo3",
+   "needs": "xbox360",
+   "category": "ranked",
+   "teams": 0,
+   "min_players": 2,
+   "max_players": 8,
+   "largest_party": 1,
+   "ranked": true,
+   "entries": [
+    {
+     "map": "guardian",
+     "game_type": "slayer",
+     "weight": 1
+    },
+    {
+     "map": "construct",
+     "game_type": "slayer",
+     "weight": 1
+    },
+    {
+     "map": "chill",
+     "game_type": "slayer",
+     "weight": 1
+    },
+    {
+     "map": "cyberdyne",
+     "game_type": "slayer",
+     "weight": 1
+    },
+    {
+     "map": "isolation",
+     "game_type": "slayer",
+     "weight": 1,
+     "min_players": 4
+    },
+    {
+     "map": "shrine",
+     "game_type": "slayer",
+     "weight": 1,
+     "min_players": 6,
+     "skip_after_veto": true
+    }
+   ],
+   "gate": "file_sets"
+  },
+  {
+   "id": "h3x_team_doubles",
+   "name": "Team Doubles",
+   "title": "halo3",
+   "needs": "xbox360",
+   "category": "ranked",
+   "teams": 2,
+   "min_players": 4,
+   "max_players": 4,
+   "largest_party": 2,
+   "ranked": true,
+   "entries": [
+    {
+     "map": "guardian",
+     "game_type": "team_slayer",
+     "weight": 1
+    },
+    {
+     "map": "construct",
+     "game_type": "team_slayer",
+     "weight": 1
+    },
+    {
+     "map": "chill",
+     "game_type": "team_slayer",
+     "weight": 1
+    },
+    {
+     "map": "cyberdyne",
+     "game_type": "team_slayer",
+     "weight": 1
+    },
+    {
+     "map": "isolation",
+     "game_type": "team_slayer",
+     "weight": 1
+    }
+   ],
+   "gate": "file_sets"
+  },
+  {
+   "id": "h3x_team_slayer",
+   "name": "Team Slayer",
+   "title": "halo3",
+   "needs": "xbox360",
+   "category": "ranked",
+   "teams": 2,
+   "min_players": 4,
+   "max_players": 8,
+   "largest_party": 4,
+   "ranked": true,
+   "entries": [
+    {
+     "map": "cyberdyne",
+     "game_type": "team_slayer",
+     "weight": 1
+    },
+    {
+     "map": "construct",
+     "game_type": "team_slayer",
+     "weight": 1
+    },
+    {
+     "map": "guardian",
+     "game_type": "team_slayer",
+     "weight": 1
+    },
+    {
+     "map": "chill",
+     "game_type": "team_slayer",
+     "weight": 1
+    },
+    {
+     "map": "isolation",
+     "game_type": "team_slayer",
+     "weight": 1
+    },
+    {
+     "map": "shrine",
+     "game_type": "team_slayer",
+     "weight": 1,
+     "min_players": 6,
+     "skip_after_veto": true
+    }
+   ],
+   "gate": "file_sets"
+  },
+  {
+   "id": "h3x_team_objective",
+   "name": "Team Objective",
+   "title": "halo3",
+   "needs": "xbox360",
+   "category": "ranked",
+   "teams": 2,
+   "min_players": 4,
+   "max_players": 8,
+   "largest_party": 4,
+   "ranked": true,
+   "entries": [
+    {
+     "map": "cyberdyne",
+     "game_type": "king",
+     "weight": 1
+    },
+    {
+     "map": "riverworld",
+     "game_type": "ctf",
+     "weight": 1,
+     "min_players": 6,
+     "skip_after_veto": true
+    },
+    {
+     "map": "guardian",
+     "game_type": "oddball",
+     "weight": 1
+    },
+    {
+     "map": "construct",
+     "game_type": "king",
+     "weight": 1
+    },
+    {
+     "map": "shrine",
+     "game_type": "ctf",
+     "weight": 1,
+     "min_players": 6,
+     "skip_after_veto": true
+    },
+    {
+     "map": "isolation",
+     "game_type": "territories",
+     "weight": 1
+    }
+   ],
+   "gate": "file_sets"
+  },
+  {
+   "id": "h3x_rumble_pit",
+   "name": "Rumble Pit",
+   "title": "halo3",
+   "needs": "xbox360",
+   "category": "social",
+   "teams": 0,
+   "min_players": 2,
+   "max_players": 8,
+   "largest_party": 2,
+   "entries": [
+    {
+     "map": "guardian",
+     "game_type": "slayer",
+     "weight": 1
+    },
+    {
+     "map": "construct",
+     "game_type": "slayer",
+     "weight": 1
+    },
+    {
+     "map": "chill",
+     "game_type": "slayer",
+     "weight": 1
+    },
+    {
+     "map": "cyberdyne",
+     "game_type": "slayer",
+     "weight": 1
+    },
+    {
+     "map": "isolation",
+     "game_type": "slayer",
+     "weight": 1,
+     "min_players": 4
+    },
+    {
+     "map": "chill",
+     "game_type": "oddball",
+     "weight": 1
+    },
+    {
+     "map": "guardian",
+     "game_type": "king",
+     "weight": 1
+    },
+    {
+     "map": "shrine",
+     "game_type": "slayer",
+     "weight": 1,
+     "min_players": 6,
+     "skip_after_veto": true
+    }
+   ],
+   "gate": "file_sets"
+  },
+  {
+   "id": "h3x_social_slayer",
+   "name": "Social Slayer",
+   "title": "halo3",
+   "needs": "xbox360",
+   "category": "social",
+   "teams": 2,
+   "min_players": 4,
+   "max_players": 8,
+   "largest_party": 4,
+   "entries": [
+    {
+     "map": "cyberdyne",
+     "game_type": "team_slayer",
+     "weight": 1
+    },
+    {
+     "map": "construct",
+     "game_type": "team_slayer",
+     "weight": 1
+    },
+    {
+     "map": "guardian",
+     "game_type": "team_slayer",
+     "weight": 1
+    },
+    {
+     "map": "chill",
+     "game_type": "team_slayer",
+     "weight": 1
+    },
+    {
+     "map": "isolation",
+     "game_type": "team_slayer",
+     "weight": 1
+    },
+    {
+     "map": "snowbound",
+     "game_type": "team_slayer",
+     "weight": 1
+    },
+    {
+     "map": "riverworld",
+     "game_type": "team_slayer",
+     "weight": 1,
+     "min_players": 6,
+     "skip_after_veto": true
+    }
+   ],
+   "gate": "file_sets"
+  },
+  {
+   "id": "h3x_big_team",
+   "name": "Big Team Battle",
+   "title": "halo3",
+   "needs": "xbox360",
+   "category": "social",
+   "teams": 2,
+   "min_players": 8,
+   "max_players": 16,
+   "largest_party": 8,
+   "entries": [
+    {
+     "map": "riverworld",
+     "game_type": "team_slayer",
+     "weight": 1,
+     "min_players": 10
+    },
+    {
+     "map": "riverworld",
+     "game_type": "ctf",
+     "weight": 1,
+     "min_players": 10,
+     "skip_after_veto": true
+    },
+    {
+     "map": "snowbound",
+     "game_type": "team_slayer",
+     "weight": 1
+    },
+    {
+     "map": "deadlock",
+     "game_type": "bomb",
+     "weight": 1,
+     "skip_after_veto": true
+    },
+    {
+     "map": "shrine",
+     "game_type": "team_slayer",
+     "weight": 1,
+     "min_players": 10
+    }
+   ],
+   "gate": "file_sets"
+  }
+ ]
+}
