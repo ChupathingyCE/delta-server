@@ -30,10 +30,12 @@ has the same part:
     POST /v1/identity/legacy/enroll, refresh, token, device/start, device/poll,
          device/confirm, device/signout, devices, device/revoke
     GET  /v1/clients                approved Delta clients
-    POST /v1/presence               {"key"|token, "invite"}
+    POST /v1/presence               {"key"|token, "invite", "title"?, "activity"?}
     GET  /v1/presence               {"online": n}
     POST /v1/social/state, /v1/social/join, /v1/social/invite, /v1/party
     POST /v1/game/friends, /v1/game/clan
+    GET  /v1/services               {"version": 1, "services"}: live and planned (services.py)
+    *    the planned services' paths 501 {"error", "reason": "not_yet", "service"}
 
 A copy of the game proves itself with its player key ({"key": hex}) or a
 device token (Authorization: Delta ...), as on the site.
@@ -49,10 +51,14 @@ SPDX-License-Identifier: MIT
 """
 
 import argparse
+import ipaddress
+import io
 import json
+import socket
 import sqlite3
 import sys
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs
@@ -76,14 +82,23 @@ import game_list  # noqa: E402
 import game_list_rules  # noqa: E402
 import identity  # noqa: E402
 import party  # noqa: E402
+import services  # noqa: E402
 import social  # noqa: E402
+import titles  # noqa: E402
 
 VERSION = "0.1.0"
 MAXIMUM_BODY = 2048
-# a connection that sends nothing for REQUEST_TIMEOUT seconds is closed; at
-# most MAXIMUM_CONNECTIONS are served at once, and one more is closed at once
+# a connection that sends nothing for REQUEST_TIMEOUT seconds is closed, and
+# one whose whole request (headers and body) has not arrived
+# REQUEST_DEADLINE seconds after it was taken; at most MAXIMUM_CONNECTIONS
+# are served at once, MAXIMUM_CONNECTIONS_PER_ADDRESS of them one address's
+# (this machine's own not counted: a reverse proxy's are its clients', each
+# counted by its forwarded address once the headers are read), and one more
+# is closed at once
 REQUEST_TIMEOUT = 20
+REQUEST_DEADLINE = 30
 MAXIMUM_CONNECTIONS = 64
+MAXIMUM_CONNECTIONS_PER_ADDRESS = 8
 GAME_AGENT_PREFIX = "chupathingyce"
 LOCKED_ERROR = "This profile is locked."
 FIRST_COPY_ERROR = "This is the copy that made the profile."
@@ -110,6 +125,8 @@ class Node:
         self.settings = settings
         self.log = log
         self.domain = settings["node"]["domain"]
+        self.behind_proxy = config.behind_proxy(settings)
+        self.forwarded_warned = False
         database_path = settings["node"]["database"]
         if database_path == ":memory:":
             self.data = None
@@ -243,6 +260,15 @@ class Node:
                              "doorbell": self.doorbell is not None, "legacy_table": self.table is not None,
                              "game_files": self.files is not None}}
 
+    def warn_forwarded(self):
+        """said once: a reverse proxy is sending requests and
+        node.behind_proxy is false, so every client counts as one address"""
+        if not self.forwarded_warned:
+            self.forwarded_warned = True
+            self.log("config: requests arrive with X-Forwarded-For from this machine, and node.behind_proxy is "
+                     "false: every client is counted as one address (one request limit, one set of listed "
+                     "games). Set node.behind_proxy = true behind a reverse proxy.")
+
     def start(self):
         if self.table is not None:
             self.table.start()
@@ -262,11 +288,63 @@ def parse_json(data: bytes):
         raise ValueError("not JSON") from None
 
 
+class DeadlineReader(io.RawIOBase):
+    """a connection's bytes for its handler, each read given no longer than
+    is left of the request's deadline (Handler.deadline_at)"""
+
+    def __init__(self, handler):
+        super().__init__()
+        self.handler = handler
+
+    def readable(self) -> bool:
+        return True
+
+    def readinto(self, buffer) -> int:
+        handler = self.handler
+        left = handler.deadline_at - time.monotonic()
+        if left <= 0:
+            raise socket.timeout("the request took too long")
+        handler.connection.settimeout(min(handler.timeout, left))
+        try:
+            return handler.connection.recv_into(buffer)
+        finally:
+            handler.connection.settimeout(handler.timeout)
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "delta-server/" + VERSION.split(".")[0]
     trusted_proxies = ("127.0.0.1", "::1")
     timeout = REQUEST_TIMEOUT
+    deadline = REQUEST_DEADLINE
     node: Node = None
+
+    def setup(self):
+        super().setup()
+        self.counted_address = None
+        self.deadline_at = time.monotonic() + self.deadline
+        self.rfile.close()
+        self.rfile = io.BufferedReader(DeadlineReader(self))
+
+    def parse_request(self) -> bool:
+        if not super().parse_request():
+            return False
+        # (a reverse proxy's connection is its client's: counted by the
+        # forwarded address, now that the headers say it)
+        address = self.client_address_text()
+        if address != self.client_address[0]:
+            if not self.server.enter(address):
+                self.send_error(429, "Too Many Requests")
+                return False
+            self.counted_address = address
+        return True
+
+    def finish(self):
+        try:
+            super().finish()
+        finally:
+            if self.counted_address is not None:
+                self.server.leave(self.counted_address)
+                self.counted_address = None
 
     def version_string(self) -> str:
         return self.server_version
@@ -281,11 +359,21 @@ class Handler(BaseHTTPRequestHandler):
         super().end_headers()
 
     def client_address_text(self) -> str:
+        """the client's address: the connection's, or behind a reverse proxy
+        on this machine (config.behind_proxy) the last one X-Forwarded-For
+        names, the one the proxy saw. Limits and the list's listings go by
+        it, so each client must have its own"""
         address = self.client_address[0]
         forwarded = self.headers.get("X-Forwarded-For")
-        if forwarded and self.node.settings["node"]["behind_proxy"] and address in self.trusted_proxies:
-            address = forwarded.split(",")[-1].strip()
-        return address
+        if not forwarded or address not in self.trusted_proxies:
+            return address
+        if not self.node.behind_proxy:
+            self.node.warn_forwarded()
+            return address
+        try:
+            return str(ipaddress.ip_address(forwarded.split(",")[-1].strip()))
+        except ValueError:
+            return address
 
     def host(self) -> str:
         host = self.headers.get("Host", "").strip().lower()
@@ -423,11 +511,14 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError:
                 return self.reply(400, "bad query\n")
             knows_bomb = count >= game_list.TEXT_FIELDS_BOMB or self.from_game()
+            # (one title's games: ?title=, Halo 1's when none is asked, as an
+            # older build plays Halo 1 only)
+            title = titles.clean(fields.get("title"))
             node.games.expire()
             lines = ["\t".join(game_list.text_field(g, k) for k in game_list.TEXT_FIELDS[:count])
                      for g in node.games.public_snapshot()
                      if g["map"] and g["invite"] and (knows_bomb or g.get("engine") != game_list.ENGINE_BOMB)
-                     and (coop or g.get("mode") != "coop")]
+                     and (coop or g.get("mode") != "coop") and g.get("title", titles.DEFAULT) == title]
             return self.reply(200, "".join(line + "\n" for line in lines))
         if path == "/v1/anchors.txt":
             return self.reply(200, node.anchors)
@@ -463,6 +554,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply_json(200, {"clients": node.clients.directory()})
         if path == "/v1/presence":
             return self.reply_json(200, {"online": node.accounts.presence_online()})
+        if path == "/v1/services":
+            return self.reply_json(200, {"version": services.VERSION, "services": services.directory()})
+        if services.not_yet(path):
+            return self.reply_json(501, services.not_yet(path))
         return self.reply(404, "not found\n")
 
     # ---------- POST
@@ -488,6 +583,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.social_request(path, address)
         if path in ("/v1/game/friends", "/v1/game/clan"):
             return self.game_request(path, address)
+        if services.not_yet(path):
+            return self.reply_json(501, services.not_yet(path))
         return self.reply(404, "not found\n")
 
     def list_request(self, path: str, address: str):
@@ -574,10 +671,14 @@ class Handler(BaseHTTPRequestHandler):
         game_id, refused = self.copy_of(body, "social")
         if refused:
             return self.reply_json(*refused)
+        # (newer builds: the title and what it is doing, titles.py; with
+        # an activity, no invite: a game nobody joins, or the menus)
         invite = str(body.get("invite", "")).lower()
-        if not game_list.INVITE.match(invite):
+        title = titles.clean(body.get("title"))
+        activity = titles.clean_activity(body.get("activity"))
+        if not game_list.INVITE.match(invite) and (invite or not activity):
             return self.reply(400, "bad request\n")
-        answer = self.node.accounts.note_presence(game_id, invite, address)
+        answer = self.node.accounts.note_presence(game_id, invite, address, title, activity)
         return self.reply(200 if answer else 429, (answer or "too many requests") + "\n")
 
     def social_request(self, path: str, address: str):
@@ -627,7 +728,7 @@ class Handler(BaseHTTPRequestHandler):
             if not match:
                 return self.reply_json(400, {"error": "bad invite"})
             invite = match.group(1).lower()
-        status, answer = social.social_invite(player_id, str(body.get("to", "")), invite)
+        status, answer = social.social_invite(player_id, str(body.get("to", "")), invite, body.get("title", ""))
         return self.reply_json(status, answer)
 
     def game_request(self, path: str, address: str):
@@ -677,35 +778,74 @@ class Handler(BaseHTTPRequestHandler):
 
 
 class Server(ThreadingHTTPServer):
-    """each request in a thread of its own, MAXIMUM_CONNECTIONS at most: one
-    more is closed unanswered"""
+    """each request in a thread of its own, MAXIMUM_CONNECTIONS at most and
+    MAXIMUM_CONNECTIONS_PER_ADDRESS of one address: one more is closed
+    unanswered"""
 
     daemon_threads = True
+    # (this machine's own connections are a reverse proxy's or a local
+    # tool's: the handler counts a proxy's by its client, Handler.parse_request)
+    counts_loopback = False
 
-    def __init__(self, address, handler, connections: int = MAXIMUM_CONNECTIONS):
+    def __init__(self, address, handler, connections: int = MAXIMUM_CONNECTIONS,
+                 per_address: int = MAXIMUM_CONNECTIONS_PER_ADDRESS):
         self.slots = threading.BoundedSemaphore(connections)
+        self.per_address = per_address
+        self.open_lock = threading.Lock()
+        self.open = {}  # address (game_list.rate_key's) -> connections open
         super().__init__(address, handler)
 
+    def enter(self, address: str) -> bool:
+        """a connection of an address's counted, unless it has per_address open"""
+        key = game_list.rate_key(address)
+        with self.open_lock:
+            if self.open.get(key, 0) >= self.per_address:
+                return False
+            self.open[key] = self.open.get(key, 0) + 1
+            return True
+
+    def leave(self, address: str):
+        key = game_list.rate_key(address)
+        with self.open_lock:
+            if self.open.get(key, 0) <= 1:
+                self.open.pop(key, None)
+            else:
+                self.open[key] -= 1
+
+    def counted(self, address: str) -> bool:
+        return self.counts_loopback or address not in Handler.trusted_proxies
+
     def process_request(self, request, client_address):
+        address = client_address[0]
         if not self.slots.acquire(blocking=False):
+            self.shutdown_request(request)
+            return
+        if self.counted(address) and not self.enter(address):
+            self.slots.release()
             self.shutdown_request(request)
             return
         try:
             super().process_request(request, client_address)
         except BaseException:
-            self.slots.release()
+            self.release(address)
             raise
+
+    def release(self, address: str):
+        if self.counted(address):
+            self.leave(address)
+        self.slots.release()
 
     def process_request_thread(self, request, client_address):
         try:
             super().process_request_thread(request, client_address)
         finally:
-            self.slots.release()
+            self.release(client_address[0])
 
 
-def make_server(node: Node, address: str, port: int, connections: int = MAXIMUM_CONNECTIONS) -> Server:
+def make_server(node: Node, address: str, port: int, connections: int = MAXIMUM_CONNECTIONS,
+                per_address: int = MAXIMUM_CONNECTIONS_PER_ADDRESS) -> Server:
     handler = type("NodeHandler", (Handler,), {"node": node})
-    return Server((address, port), handler, connections)
+    return Server((address, port), handler, connections, per_address)
 
 
 def main(argv=None) -> int:
@@ -746,6 +886,12 @@ def main(argv=None) -> int:
     node.start()
     httpd = make_server(node, settings["node"]["address"], settings["node"]["port"])
     print(f"delta-server {VERSION}: {node.domain} on port {httpd.server_address[1]}", flush=True)
+    if node.behind_proxy:
+        print("clients' addresses: from X-Forwarded-For on requests from this machine (a reverse proxy in front)",
+              flush=True)
+    elif config.loopback(settings["node"]["address"]):
+        print("clients' addresses: every request counts as this machine's (node.behind_proxy is false on the "
+              "loopback address)", flush=True)
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:

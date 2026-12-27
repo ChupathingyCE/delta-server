@@ -21,9 +21,14 @@ data = "./data"
 database = ""
 # Handles nobody may take on this node.
 reserved_names = ["admin", "moderator", "staff", "support", "system", "root", "server", "official"]
-# true: take the client's address from X-Forwarded-For, only when the
-# request comes from the loopback address (your reverse proxy).
-behind_proxy = false
+# Whether a reverse proxy is in front: the client's address is then taken
+# from X-Forwarded-For (the last address in it, the one your proxy adds),
+# only on requests from the loopback address. Request limits and the game
+# list go by that address, so each client needs its own.
+# "auto": true when address above is the loopback address, else false.
+# Your proxy must set X-Forwarded-For itself (nginx: $remote_addr or
+# $proxy_add_x_forwarded_for; Caddy does by default).
+behind_proxy = "auto"
 
 [list]
 # Games one address may list at once.

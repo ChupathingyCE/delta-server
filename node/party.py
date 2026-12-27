@@ -495,18 +495,18 @@ class Parties:
                 rung = self._profiles(party, member["key"])
         self._rung(rung)
 
-    def go(self, member: dict, invite: str) -> int:
+    def go(self, member: dict, invite: str, title: str = "halo1") -> int:
         """the leader's game (its invite, checked by the caller): its serial.
         The same game again keeps its serial (members who stayed aren't
         asked again), only its time renewed"""
         with self.lock:
             self._expire()
             party = self._leader(member)
-            if party["go"] and party["go"]["invite"] == invite:
+            if party["go"] and party["go"]["invite"] == invite and party["go"].get("title", "halo1") == title:
                 party["go"]["time"] = self.clock()
                 return party["go"]["serial"]
             serial = party["go"]["serial"] + 1 if party["go"] else party["serial"] + 1
-            party["go"] = {"serial": serial, "invite": invite, "time": self.clock()}
+            party["go"] = {"serial": serial, "invite": invite, "time": self.clock(), "title": title}
             party["serial"] += 1
             rung = self._profiles(party, member["key"])
         self._rung(rung)
@@ -548,6 +548,8 @@ class Parties:
                             "error": "Can't follow: only invited players and the leader's friends follow."}
         elif go and not answer["leader"] and go_view:
             answer["go"] = dict(go_view(go["invite"], answer), serial=go["serial"], time=int(go["time"]))
+            if go.get("title", "halo1") != "halo1":
+                answer["go"]["title"] = go["title"]  # (another title's game: the copy offers a restart into it)
         return answer
 
     def invites_for(self, player_id: str) -> list:

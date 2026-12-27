@@ -460,7 +460,7 @@ class Friends:
         for key in [k for k, i in self.invites.items() if now - i["created"] > INVITE_LIFETIME]:
             del self.invites[key]
 
-    def invite(self, player_id: str, handle: str, game_invite: str) -> str:
+    def invite(self, player_id: str, handle: str, game_invite: str, title: str = "halo1") -> str:
         """a friend invited to the game of game_invite (checked by the
         caller): the invite's ID. Friends only, and a block ends a
         friendship, so someone who blocks you is refused as anyone else
@@ -479,13 +479,13 @@ class Friends:
             for key in [k for k, i in self.invites.items() if i["from"] == player_id and i["to"] == other]:
                 del self.invites[key]
             self.invites[invite_id] = {"id": invite_id, "from": player_id, "to": other, "invite": game_invite,
-                                       "created": self.clock()}
+                                       "title": title, "created": self.clock()}
         self.ring([other], "invite")
         return invite_id
 
     def invites_for(self, player_id: str) -> list:
         """the invites waiting for a profile, newest first: [{"id", "from"
-        (profile ID), "invite", "created"}]"""
+        (profile ID), "invite", "title", "created"}]"""
         with self.memory:
             self._expire_invites()
             found = [dict(i) for i in self.invites.values() if i["to"] == player_id]

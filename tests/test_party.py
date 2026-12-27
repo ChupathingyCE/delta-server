@@ -441,5 +441,20 @@ class Rules(unittest.TestCase):
         self.assertEqual(party.clean_name("Lo\x00pez\n" + "x" * 40), "Lopez" + "x" * 19)
 
 
+
+class Titles(unittest.TestCase):
+    def test_the_go_says_its_title_when_not_halo1(self):
+        parties = party.Parties(lambda a, b: True, lambda a, b: False, Clock())
+        sarge, grif = member("sarge"), member("grif")
+        made = parties.create(sarge)
+        parties.join(grif, made["code"])
+        view = lambda invite, answer: {"join": "halo://join/" + invite, "game": None}
+        first = parties.go(sarge, "ab" * 32)
+        self.assertNotIn("title", parties.state_for(grif, view)["go"])
+        # (the same invite in another title is another go)
+        self.assertNotEqual(parties.go(sarge, "ab" * 32, "halo2"), first)
+        self.assertEqual(parties.state_for(grif, view)["go"]["title"], "halo2")
+
+
 if __name__ == "__main__":
     unittest.main()
