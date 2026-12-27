@@ -13,7 +13,7 @@ import unittest
 import ed25519
 import federation_nodes as federation
 import identity
-from tools import two_nodes as testnet
+from tools import two_nodes
 
 NOW = 1798300000
 HOME = "chupathingy.org"
@@ -220,7 +220,7 @@ class TwoNodes(unittest.TestCase):
 
     def test_the_proof(self):
         lines = []
-        failures = testnet.local(say=lines.append)
+        failures = two_nodes.local(say=lines.append)
         self.assertEqual(failures, [], "\n".join(lines))
         self.assertGreaterEqual(len(lines), 16)
 
@@ -232,9 +232,9 @@ class TwoNodes(unittest.TestCase):
             path = Path(folder) / "networks.json"
             path.write_text(json.dumps({"networks": {OTHER: ["00" * 32]}}))
             with self.assertRaises(SystemExit):
-                testnet.read_networks(path)
+                two_nodes.read_networks(path)
             with self.assertRaises(SystemExit):
-                testnet.make_node({"domain": OTHER, "keys": [{"seed": "00" * 32}]}, Path(folder) / "node")
+                two_nodes.make_node({"domain": OTHER, "keys": [{"seed": "00" * 32}]}, Path(folder) / "node")
 
     def test_refuses_a_real_nodes_data_folder(self):
         import tempfile
@@ -242,7 +242,7 @@ class TwoNodes(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             (Path(folder) / "node.db").write_bytes(b"")
             with self.assertRaises(SystemExit):
-                testnet.make_node(testnet.test_roots(OTHER), Path(folder))
+                two_nodes.make_node(two_nodes.test_roots(OTHER), Path(folder))
 
 
 if __name__ == "__main__":
