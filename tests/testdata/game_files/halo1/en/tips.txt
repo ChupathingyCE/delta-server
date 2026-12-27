@@ -1,0 +1,3 @@
+Test tip one: sample text for the tests.
+Test tip two: sample text for the tests.
+Test tip three: sample text for the tests.

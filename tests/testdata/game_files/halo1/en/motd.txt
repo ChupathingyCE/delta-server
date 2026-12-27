@@ -1,0 +1,2 @@
+Test message of the day
+This is sample text for the game files tests. It is never published.
