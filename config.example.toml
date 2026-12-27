@@ -114,6 +114,15 @@ pool_file = ""
 # records and nameplates. Give them with "delta_node.py grant".
 enabled = false
 
+[title_results]
+# Halo 2's and Halo 3's full results, as a host sends them when a game ends
+# (POST /v1/title_results), kept whole in the node's database.
+enabled = false
+# Trusted servers: one "<server ID> <token>" a line, as matchmaking's
+# pool_file. Without a token, only the host whose game this node lists
+# from the same address may send.
+servers_file = ""
+
 [doorbell]
 # The doorbell: rings game copies over MQTT when their friends state
 # changes. Off unless key_file and brokers are both set.

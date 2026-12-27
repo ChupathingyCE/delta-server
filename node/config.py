@@ -61,6 +61,10 @@ DEFAULTS = {
     "grants": {
         "enabled": False,
     },
+    "title_results": {
+        "enabled": False,
+        "servers_file": "",
+    },
     "doorbell": {
         "key_file": "",
         "brokers": [],
@@ -132,6 +136,7 @@ def check(settings: dict) -> None:
             raise ConfigError("public keys are 64 hex digits each")
     check_matchmaking(settings)
     check_grants(settings)
+    check_title_results(settings)
     check_federation(settings)
 
 
@@ -141,6 +146,16 @@ def check_grants(settings: dict) -> None:
         section["enabled"] = section["enabled"].lower() == "true"
     if not isinstance(section["enabled"], bool):
         raise ConfigError("grants.enabled is true or false")
+
+
+def check_title_results(settings: dict) -> None:
+    section = settings["title_results"]
+    if isinstance(section["enabled"], str) and section["enabled"].lower() in ("true", "false"):
+        section["enabled"] = section["enabled"].lower() == "true"
+    if not isinstance(section["enabled"], bool):
+        raise ConfigError("title_results.enabled is true or false")
+    if not isinstance(section["servers_file"], str):
+        raise ConfigError("title_results.servers_file is a string")
 
 
 def check_matchmaking(settings: dict) -> None:

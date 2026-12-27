@@ -525,6 +525,13 @@ class GameList:
         takes it back"""
         return record["signed_time"] > existing.get("signed_time", 0)
 
+    def lister(self, address: str, invite: str) -> str:
+        """the name of the game an address lists by that invite now (its
+        host's), or "": a host's results are taken only so"""
+        with self.lock:
+            game = self.games.get(invite)
+            return game["name"] if game and game.get("address") == address else ""
+
     def withdraw(self, address: str, invite: str):
         with self.lock:
             game = self.games.get(invite)
