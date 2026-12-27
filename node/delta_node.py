@@ -511,14 +511,15 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError:
                 return self.reply(400, "bad query\n")
             knows_bomb = count >= game_list.TEXT_FIELDS_BOMB or self.from_game()
-            # (one title's games: ?title=, Halo 1's when none is asked, as an
-            # older build plays Halo 1 only)
-            title = titles.clean(fields.get("title"))
+            # (the titles asked for, ?title=: one, a comma list, or all; Halo
+            # 1's alone when none is asked, as an older build plays Halo 1 only)
+            wanted = titles.wanted_set(fields.get("title"))
             node.games.expire()
             lines = ["\t".join(game_list.text_field(g, k) for k in game_list.TEXT_FIELDS[:count])
                      for g in node.games.public_snapshot()
                      if g["map"] and g["invite"] and (knows_bomb or g.get("engine") != game_list.ENGINE_BOMB)
-                     and (coop or g.get("mode") != "coop") and g.get("title", titles.DEFAULT) == title]
+                     and (coop or g.get("mode") != "coop")
+                     and (wanted is None or g.get("title", titles.DEFAULT) in wanted)]
             return self.reply(200, "".join(line + "\n" for line in lines))
         if path == "/v1/anchors.txt":
             return self.reply(200, node.anchors)
