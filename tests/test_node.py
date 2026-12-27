@@ -214,7 +214,7 @@ class Node(unittest.TestCase):
         kept = dict(self.node.games.games)  # (the other tests' games: at most four an address)
         self.node.games.games.clear()
         self.assertEqual(self.announce(halo)[0], 200)
-        self.assertEqual(self.announce(shadowrun, name="Shadowthingy", engine=8)[0], 200)
+        self.assertEqual(self.announce(shadowrun, name="Runner", engine=8)[0], 200)
         self.assertEqual(self.announce(ark, name="Lockout", engine=2, title="halo2")[0], 200)
         try:
             listed = lambda query="": [line.split("\t")[0] for line in
