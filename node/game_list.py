@@ -5,10 +5,9 @@ Taken from the Chupathingy site's list server (list_server.py), cut to
 what a node needs: hosts announce their games and repeat it while they
 host; the list keeps them in memory only and never shows an address.
 
-Not here yet (the site has them): the probe that checks a host can be
-reached, games hosted from a profile, the OpenCE broker and master
-listeners, server badges, playlists, the region lookup and the activity
-counts. Each is a TODO in INVENTORY.md.
+Not here yet: the probe that checks a host can be reached, games hosted
+from a profile, other list sources, server badges, playlists, the region
+lookup and the activity counts. Each is in INVENTORY.md's Not here yet.
 
 SPDX-FileCopyrightText: 2026 The Chupathingy contributors
 SPDX-FileCopyrightText: 2026 Milenko x Horrible Dev
