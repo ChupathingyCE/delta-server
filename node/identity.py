@@ -42,7 +42,9 @@ CDEV, the device certificate (format 1, 148 + L bytes, at most 168):
     32  16  account: the profile's player ID (the copy's own ID while it
             has no profile)
     48  32  the device's public key
-    80  4   capabilities (CAPABILITIES)
+    80  4   capabilities (CAPABILITIES, bits 0-23) and account marks
+            (MARKS, bits 24-31: facts the network vouches for about the
+            account; they grant nothing)
     84  L   the handle, lowercase
     84+L 64 Ed25519 signature by the issuer of DEVICE_LABEL + bytes before it
 
@@ -80,6 +82,47 @@ device: it is never in the device list and carries no capabilities.
     72  A   audience: the other site's host, lowercase
     72+A L  the handle, lowercase
     ... 64  Ed25519 signature by the issuer of SITE_LABEL + bytes before it
+
+CPLT, a nameplate grant (format 1, 104 bytes): the plate behind the
+account's name in one title's lobby (the spec's link.md, "Nameplates";
+nameplates.py keeps who has which), display data alone. It rides with the
+certificate (the answer's "nameplates": the grants' hex, one after
+another), lasts no longer than it, and the game's host draws it only for
+the account the player proved.
+
+    0   4   magic "CPLT"
+    4   1   format, 1
+    5   1   title: Delta's title number (2 Halo 2, 3 Halo 3)
+    6   1   plate: Halo 2's level 0 to 7, Halo 3's roster bar 0 to 3
+    7   1   reserved, 0
+    8   4   issued
+    12  4   expires
+    16  8   the issuer's key ID
+    24  16  account: the profile's player ID
+    40  64  Ed25519 signature by the issuer of NAMEPLATE_LABEL + bytes 0-39
+
+CGRT, a grant record (format 1, 112 bytes): what the network granted the
+account in one title, as bits (grants.py keeps the grants, each with its
+reason, source and end, and names the bits), display and looks alone. Like
+CPLT it rides with the certificate (the answer's "grants": the records'
+hex, one after another, only while grants.py is on), lasts no longer than
+it, and a game reads it as the original read its account record: a copy
+checks it against the issuer certificate and the root keys alone, offline
+and on System Link too, and counts it only for the account the player
+proved. Anything it can't check is no grant (the plain piece).
+
+    0   4   magic "CGRT"
+    4   1   format, 1
+    5   1   title: Delta's title number (titles.h), or 0 for the account
+            itself (its roles)
+    6   2   reserved, 0
+    8   4   issued
+    12  4   expires
+    16  8   the issuer's key ID
+    24  16  account: the profile's player ID
+    40  4   unlocks: the title's unlock bits (grants.UNLOCKS; 0 in title 0)
+    44  4   roles: the account's role bits (grants.ROLES; 0 in a title)
+    48  64  Ed25519 signature by the issuer of GRANT_LABEL + bytes 0-47
 
 Key ID: the first 8 bytes of SHA-256 of the issuer's public key. Device ID:
 the first 16 bytes of SHA-256(DEVICE_ID_LABEL + the device's public key).
@@ -145,7 +188,17 @@ CONFIRM_LABEL = b"chupathingy device confirm v1\n"
 SIGNOUT_LABEL = b"chupathingy device signout v1\n"
 CODE_LABEL = b"chupathingy device code v1\n"
 SITE_MAGIC = b"CSIN"
+NAMEPLATE_MAGIC = b"CPLT"
+NAMEPLATE_LABEL = b"chupathingy nameplate v1\n"
+NAMEPLATE_HEADER = 40
+# (each title's plates: Halo 2's level byte, Halo 3's roster bars)
+NAMEPLATE_PLATES = {2: 7, 3: 3}
 SITE_LABEL = b"chupathingy site sign-in v1\n"
+GRANT_MAGIC = b"CGRT"
+GRANT_LABEL = b"chupathingy grant v1\n"
+GRANT_HEADER = 48
+# (the titles a grant record may name: titles.h's numbers, 0 the account's own)
+GRANT_TITLES = range(0, 8)
 
 ISSUER_SIZE = 48 + 64
 SITE_HEADER = 72
@@ -166,9 +219,18 @@ CAPABILITIES = {"play": 0x01, "stats": 0x02, "profile": 0x04, "moderate": 0x08, 
 LEGACY_CAPABILITIES = 0x1F
 DEVICE_CAPABILITIES = 0x1F
 TRUSTED_CAPABILITIES = 0x3F
+# (the capabilities field's top byte: account marks, set by the issuer from
+# the node's own records and never asked for or granted; a token's scopes
+# never carry them)
+CAPABILITY_BITS = 0x00FFFFFF
+MARK_BITS = 0xFF000000
+MARKS = {"developer": 0x01000000, "tester": 0x02000000, "lead": 0x04000000}
 
 DESKTOP_DAYS = 7
 CONSOLE_DAYS = 14
+# (a certificate that carries a mark: short, so a mark taken away leaves
+# every device of the account within about a day)
+MARKED_DAYS = 2
 CONSOLE_PLATFORMS = ("xbox", "xbox360", "wiiu", "switch", "psp", "vita", "xbox_uwp", "ps3", "ps4", "ps5", "n64")
 # (a revoked device stays on the list this long after: its last
 # certificate's longest life, and a day's grace)
@@ -434,6 +496,99 @@ def check_site(fields, issuer, audience: str, nonce: bytes, now: int) -> str:
     return ""
 
 
+# ---------- CPLT
+
+
+def nameplate_body(title: int, plate: int, issued: int, expires: int, issuer_key_id: bytes, account: bytes) -> bytes:
+    if title not in NAMEPLATE_PLATES or not 0 <= plate <= NAMEPLATE_PLATES[title]:
+        raise ValueError("not a plate of a title")
+    if len(issuer_key_id) != 8 or len(account) != 16:
+        raise ValueError("a field of the wrong size")
+    if not 0 < issued < expires <= 0xFFFFFFFF:
+        raise ValueError("not a lifetime")
+    return NAMEPLATE_MAGIC + bytes((FORMAT, title, plate, 0)) + struct.pack("<II", issued, expires) + issuer_key_id + account
+
+
+def parse_nameplate(data: bytes):
+    """{"title", "plate", "issued", "expires", "issuer", "account", "body",
+    "signature"}, or None if it is not a format 1 nameplate grant"""
+    if len(data) != NAMEPLATE_HEADER + SIGNATURE or data[:4] != NAMEPLATE_MAGIC or data[4] != FORMAT or data[7] != 0:
+        return None
+    issued, expires = struct.unpack("<II", data[8:16])
+    if not issued < expires:
+        return None
+    return {"title": data[5], "plate": data[6], "issued": issued, "expires": expires, "issuer": data[16:24],
+            "account": data[24:40], "body": data[:NAMEPLATE_HEADER], "signature": data[NAMEPLATE_HEADER:]}
+
+
+def check_nameplate(fields, issuer, now: int) -> str:
+    """why a grant is not one to draw under a trusted issuer certificate's
+    fields (check_issuer first), or "" (the game's side, here for the tests
+    and as its reference)"""
+    if not fields:
+        return "not a nameplate"
+    if not issuer or fields["issuer"] != issuer["key_id"]:
+        return "another issuer's"
+    if not ed25519.verify(issuer["public"], NAMEPLATE_LABEL + fields["body"], fields["signature"]):
+        return "not signed by its issuer"
+    if not issuer["valid_from"] <= fields["issued"] <= issuer["valid_until"]:
+        return "issued outside its issuer's time"
+    if now + GRACE < fields["issued"]:
+        return "issued in the future"
+    if now >= fields["expires"] + GRACE:
+        return "expired"
+    return ""
+
+
+# ---------- CGRT
+
+
+def grant_body(title: int, unlocks: int, roles: int, issued: int, expires: int, issuer_key_id: bytes,
+               account: bytes) -> bytes:
+    if title not in GRANT_TITLES:
+        raise ValueError("not a title")
+    if not 0 <= unlocks <= 0xFFFFFFFF or not 0 <= roles <= 0xFFFFFFFF or (title == 0 and unlocks) or (title and roles):
+        raise ValueError("not a grant's bits")
+    if len(issuer_key_id) != 8 or len(account) != 16:
+        raise ValueError("a field of the wrong size")
+    if not 0 < issued < expires <= 0xFFFFFFFF:
+        raise ValueError("not a lifetime")
+    return (GRANT_MAGIC + bytes((FORMAT, title, 0, 0)) + struct.pack("<II", issued, expires) + issuer_key_id + account +
+            struct.pack("<II", unlocks, roles))
+
+
+def parse_grant(data: bytes):
+    """{"title", "unlocks", "roles", "issued", "expires", "issuer", "account",
+    "body", "signature"}, or None if it is not a format 1 grant record"""
+    if len(data) != GRANT_HEADER + SIGNATURE or data[:4] != GRANT_MAGIC or data[4] != FORMAT or data[6:8] != bytes(2):
+        return None
+    issued, expires = struct.unpack("<II", data[8:16])
+    unlocks, roles = struct.unpack("<II", data[40:48])
+    if not issued < expires or data[5] not in GRANT_TITLES or (data[5] == 0 and unlocks) or (data[5] and roles):
+        return None
+    return {"title": data[5], "unlocks": unlocks, "roles": roles, "issued": issued, "expires": expires,
+            "issuer": data[16:24], "account": data[24:40], "body": data[:GRANT_HEADER], "signature": data[GRANT_HEADER:]}
+
+
+def check_grant(fields, issuer, now: int) -> str:
+    """why a grant record is not one to count under a trusted issuer
+    certificate's fields (check_issuer first), or "" (the game's side, here
+    for the tests and as its reference)"""
+    if not fields:
+        return "not a grant"
+    if not issuer or fields["issuer"] != issuer["key_id"]:
+        return "another issuer's"
+    if not ed25519.verify(issuer["public"], GRANT_LABEL + fields["body"], fields["signature"]):
+        return "not signed by its issuer"
+    if not issuer["valid_from"] <= fields["issued"] <= issuer["valid_until"]:
+        return "issued outside its issuer's time"
+    if now + GRACE < fields["issued"]:
+        return "issued in the future"
+    if now >= fields["expires"] + GRACE:
+        return "expired"
+    return ""
+
+
 AUDIENCE = re.compile(r"^[a-z0-9.-]{1,253}\Z")
 # (a node names its own host names: config identity.audiences, else node.domain)
 DEFAULT_AUDIENCES = ("localhost",)
@@ -565,15 +720,18 @@ class SocketSigner:
         return signature
 
 
-SIGNED_LABELS = {"device": DEVICE_LABEL, "revoked": REVOKED_LABEL, "site": SITE_LABEL}
+SIGNED_LABELS = {"device": DEVICE_LABEL, "revoked": REVOKED_LABEL, "site": SITE_LABEL, "nameplate": NAMEPLATE_LABEL,
+                 "grant": GRANT_LABEL}
 
 
 def signable(kind: str, body: bytes, own_key_id: bytes, now: int, last_serial: int) -> str:
     """why the signer won't sign a body, or "": a certificate of its own key
-    ID issued now, of at most CONSOLE_DAYS; a list of its own key ID issued
-    now, its serial above the last one and not ahead of the clock; a
-    sign-in for another site of its own key ID issued now, of at most
-    SITE_SECONDS"""
+    ID issued now, of at most CONSOLE_DAYS (MARKED_DAYS with a mark); a list
+    of its own key ID issued now, its serial above the last one and not
+    ahead of the clock; a sign-in for another site of its own key ID issued
+    now, of at most SITE_SECONDS; a nameplate grant of its own key ID, of a
+    title's plate, issued now, of at most CONSOLE_DAYS; a grant record of
+    its own key ID issued now, of at most CONSOLE_DAYS"""
     if kind == "device":
         fields = parse_device(body + bytes(SIGNATURE))
         if not fields or fields["issuer"] != own_key_id:
@@ -582,6 +740,8 @@ def signable(kind: str, body: bytes, own_key_id: bytes, now: int, last_serial: i
             return "not issued now"
         if fields["expires"] - fields["issued"] > CONSOLE_DAYS * 86400:
             return "too long a certificate"
+        if fields["capabilities"] & MARK_BITS and fields["expires"] - fields["issued"] > MARKED_DAYS * 86400:
+            return "too long a marked certificate"
         return ""
     if kind == "revoked":
         fields = parse_revoked(body + bytes(SIGNATURE))
@@ -600,6 +760,26 @@ def signable(kind: str, body: bytes, own_key_id: bytes, now: int, last_serial: i
             return "not issued now"
         if fields["expires"] - fields["issued"] > SITE_SECONDS:
             return "too long a sign-in"
+        return ""
+    if kind == "nameplate":
+        fields = parse_nameplate(body + bytes(SIGNATURE))
+        if not fields or fields["issuer"] != own_key_id:
+            return "not a nameplate of this issuer"
+        if fields["title"] not in NAMEPLATE_PLATES or fields["plate"] > NAMEPLATE_PLATES[fields["title"]]:
+            return "not a plate of a title"
+        if abs(fields["issued"] - now) > SIGNER_GRACE:
+            return "not issued now"
+        if fields["expires"] - fields["issued"] > CONSOLE_DAYS * 86400:
+            return "too long a nameplate"
+        return ""
+    if kind == "grant":
+        fields = parse_grant(body + bytes(SIGNATURE))
+        if not fields or fields["issuer"] != own_key_id:
+            return "not a grant of this issuer"
+        if abs(fields["issued"] - now) > SIGNER_GRACE:
+            return "not issued now"
+        if fields["expires"] - fields["issued"] > CONSOLE_DAYS * 86400:
+            return "too long a grant"
         return ""
     return "not a kind the signer signs"
 
@@ -770,8 +950,17 @@ class Identity:
 
     def __init__(self, database, lock, signer, issuer_certificate: bytes, roots, account_of, note_player_key=None,
                  platforms=(), clock=time.time, audiences=DEFAULT_AUDIENCES, known_copy=None, copies_of=None,
-                 link_copy=None, unlink_copy=None, clients=None):
+                 link_copy=None, unlink_copy=None, clients=None, marks_of=None, plates_of=None, grants_of=None):
         self.database = database
+        # (the node's own, with grants on: a profile's grant records now,
+        # (title, unlocks, roles, expires or 0) each; None, no record rides)
+        self.grants_of = grants_of
+        # (the node's own: a profile's nameplates now, (title, plate,
+        # expires or 0) each, nameplates.py; none without it)
+        self.plates_of = plates_of or (lambda account: [])
+        # (the node's own: the account marks (MARKS) a profile holds now, as
+        # its records say; none without it)
+        self.marks_of = marks_of or (lambda account: 0)
         # (delta_clients.Clients: other apps' client IDs and their scopes;
         # None, everything is first party)
         self.clients = clients
@@ -940,6 +1129,17 @@ class Identity:
         found = self.account_of(row["copy_id"] or row["account_id"])
         return bool(found and found[2])
 
+    def _marks(self, found, capabilities: int) -> int:
+        """the account marks a new certificate carries: only one that has
+        "play", of a profile (with its handle) that isn't locked, and only
+        those the node's records give the profile now (marks_of)"""
+        if not capabilities & CAPABILITIES["play"] or not found or not found[1] or found[2]:
+            return 0
+        try:
+            return int(self.marks_of(found[0])) & MARK_BITS
+        except Exception:  # (records that fail give no mark, never no certificate)
+            return 0
+
     def _certificate(self, row: dict):
         """a new certificate for a device row, and the account it names: its
         copy's (the profile it counts for), or for a device signed in by
@@ -949,14 +1149,17 @@ class Identity:
         platform = row["platform"]
         console = platform in CONSOLE_PLATFORMS
         flags = (row["flags"] & FLAG_LEGACY) | (FLAG_CONSOLE if console else 0)
+        capabilities = row["capabilities"] & self._client_mask(row) & CAPABILITY_BITS
+        capabilities |= self._marks(found, capabilities)
         issued = int(self.clock())
-        expires = min(issued + (CONSOLE_DAYS if console else DESKTOP_DAYS) * 86400, self.issuer["valid_until"])
+        days = MARKED_DAYS if capabilities & MARK_BITS else CONSOLE_DAYS if console else DESKTOP_DAYS
+        expires = min(issued + days * 86400, self.issuer["valid_until"])
         if expires <= issued:
             raise SignerError("the issuer certificate has run out")
         number = self.platforms.index(platform) if platform in self.platforms else 0
         body = device_body(number, flags, issued, expires, secrets.token_bytes(8), self.issuer["key_id"],
                            bytes.fromhex(account), bytes.fromhex(row["public_key"]),
-                           row["capabilities"] & self._client_mask(row),
+                           capabilities,
                            handle if handle and HANDLE.fullmatch(handle) else "")
         certificate = body + self.signer.sign("device", body)
         with self.lock:
@@ -965,14 +1168,90 @@ class Identity:
             self.database.commit()
         return certificate, account, handle, issued, expires
 
+    NAMEPLATES_MOST = 4
+
+    def _nameplates(self, row: dict, certificate: bytes, account: str, handle: str, issued: int, expires: int) -> bytes:
+        """the account's nameplate grants (CPLT), a title each, signed now and
+        lasting no longer than the certificate: only for one that has "play",
+        of a profile (with its handle) that isn't locked, as the node's
+        records give them now (plates_of). Records or a signer that fail give
+        no grant, never no certificate"""
+        fields = parse_device(certificate)
+        if not fields or not fields["capabilities"] & CAPABILITIES["play"] or not handle:
+            return b""
+        found = self.account_of(row["copy_id"] or row["account_id"])
+        if not found or found[0] != account or found[2]:
+            return b""
+        try:
+            plates = list(self.plates_of(account))[:self.NAMEPLATES_MOST]
+        except Exception:  # (records that fail give no plate)
+            return b""
+        grants, titles = b"", set()
+        for title, plate, until in plates:
+            if title in titles:
+                continue
+            ends = min(expires, until) if until else expires
+            if ends <= issued:
+                continue
+            try:
+                body = nameplate_body(int(title), int(plate), issued, ends, self.issuer["key_id"], bytes.fromhex(account))
+                grants += body + self.signer.sign("nameplate", body)
+            except (ValueError, SignerError):
+                continue
+            titles.add(title)
+        return grants
+
+    GRANTS_MOST = 8
+
+    def _grants(self, row: dict, certificate: bytes, account: str, handle: str, issued: int, expires: int) -> bytes:
+        """the account's grant records (CGRT), a title each, signed now and
+        lasting no longer than the certificate, by the same rules as its
+        nameplates (_nameplates): a certificate with "play", of a profile
+        with its handle that isn't locked, as grants_of gives them now.
+        Records or a signer that fail give no record, never no certificate"""
+        if self.grants_of is None:
+            return b""
+        fields = parse_device(certificate)
+        if not fields or not fields["capabilities"] & CAPABILITIES["play"] or not handle:
+            return b""
+        found = self.account_of(row["copy_id"] or row["account_id"])
+        if not found or found[0] != account or found[2]:
+            return b""
+        try:
+            records = list(self.grants_of(account))[:self.GRANTS_MOST]
+        except Exception:  # (records that fail give no grant)
+            return b""
+        out, titles = b"", set()
+        for title, unlocks, roles, until in records:
+            if title in titles or not (unlocks or roles):
+                continue
+            ends = min(expires, until) if until else expires
+            if ends <= issued:
+                continue
+            try:
+                body = grant_body(int(title), int(unlocks), int(roles), issued, ends, self.issuer["key_id"],
+                                  bytes.fromhex(account))
+                out += body + self.signer.sign("grant", body)
+            except (ValueError, SignerError):
+                continue
+            titles.add(title)
+        return out
+
     def _answer(self, row: dict):
         try:
             certificate, account, handle, issued, expires = self._certificate(row)
         except SignerError:
             return 503, {"error": "busy"}
-        return 200, {"device_id": row["device_id"], "certificate": certificate.hex(),
-                     "issuer": self.issuer_certificate.hex(), "account": account, "handle": handle,
-                     "expires": expires, "refresh_after": (expires - issued) // 2}
+        answer = {"device_id": row["device_id"], "certificate": certificate.hex(),
+                  "issuer": self.issuer_certificate.hex(), "account": account, "handle": handle,
+                  "expires": expires, "refresh_after": (expires - issued) // 2}
+        grants = self._nameplates(row, certificate, account, handle, issued, expires)
+        if grants:
+            answer["nameplates"] = grants.hex()
+        records = self._grants(row, certificate, account, handle, issued, expires)
+        if records:
+            answer["grants"] = records.hex()
+        return 200, answer
 
     def _signed_by(self, public: bytes, signature: bytes, message_of) -> bool:
         """whether the signature is the key's over the message for one of
@@ -1109,7 +1388,7 @@ class Identity:
             client = self.clients.get(row["client_id"])
             if not client or not self._allow("client tokens:" + client["client_id"], client["tokens_per_hour"], 3600):
                 return 429, {"error": "too many requests", "client": "limit"}
-        capabilities = row["capabilities"] & self._client_mask(row)
+        capabilities = row["capabilities"] & self._client_mask(row) & CAPABILITY_BITS
         token, lifetime = self.tokens.make(bytes.fromhex(row["device_id"]), capabilities)
         with self.lock:
             self.database.execute("UPDATE devices SET last_used = ? WHERE device_id = ?", (self._day(), row["device_id"]))
@@ -1748,7 +2027,7 @@ class Identity:
 
     def _copy_set(self, copy_id: str, column: str, value: int) -> None:
         with self.lock:
-            self.database.execute(f"INSERT OR IGNORE INTO identity_copies (copy_id) VALUES (?)", (copy_id,))
+            self.database.execute("INSERT OR IGNORE INTO identity_copies (copy_id) VALUES (?)", (copy_id,))
             self.database.execute(f"UPDATE identity_copies SET {column} = ? WHERE copy_id = ?", (value, copy_id))
             self.database.commit()
 
@@ -2016,7 +2295,8 @@ def read_hex_file(path: str) -> bytes:
 
 
 def show(data: bytes) -> int:
-    for kind, parse in (("issuer", parse_issuer), ("device", parse_device), ("revoked", parse_revoked)):
+    for kind, parse in (("issuer", parse_issuer), ("device", parse_device), ("revoked", parse_revoked),
+                        ("nameplate", parse_nameplate), ("grant", parse_grant)):
         fields = parse(data)
         if fields:
             print(f"{kind}:")

@@ -86,8 +86,10 @@ import federation  # noqa: E402
 import friends  # noqa: E402
 import game_list  # noqa: E402
 import game_list_rules  # noqa: E402
+import grants  # noqa: E402
 import identity  # noqa: E402
 import matchmaking  # noqa: E402
+import nameplates  # noqa: E402
 import party  # noqa: E402
 import services  # noqa: E402
 import social  # noqa: E402
@@ -174,6 +176,7 @@ class Node:
             if not issuer or not any(ed25519.verify(key, identity.ISSUER_LABEL + issuer["body"], issuer["signature"])
                                      for key in self.roots):
                 raise config.ConfigError("the issuer certificate isn't signed by a root key of federation.roots_file")
+        self.grants, self.plates = self._grants()
         self.identity = self._identity()
         if self.identity is not None:
             self.identity.clients = self.clients
@@ -275,6 +278,35 @@ class Node:
                                      "(leave identity.roots empty to use the file's)")
         return data, keys
 
+    def _grants(self):
+        """grants.db and the nameplates (grants.enabled, with a data folder),
+        or (None, None)"""
+        if not self.settings["grants"]["enabled"]:
+            return None, None
+        if not self.data:
+            raise config.ConfigError("grants.enabled needs a data folder")
+        plates = nameplates.Nameplates(self.database, self.lock)
+        found = grants.Grants(self.data / "grants.db", profile_of=self.profile_named,
+                              handle_of=lambda player_id: (self.accounts.get(player_id) or {}).get("handle", ""),
+                              plates=plates)
+        return found, plates
+
+    def profile_named(self, text: str):
+        """(player ID, handle) of a handle or a player ID, or None"""
+        text = (text or "").strip().lower().lstrip("@")
+        if accounts.PLAYER_ID.match(text):
+            profile = self.accounts.get(text)
+            return (text, profile["handle"]) if profile else None
+        found = self.accounts.by_handle(text)
+        return (found[0], text) if found else None
+
+    def grant_hooks(self) -> dict:
+        """identity.py's grants_of and plates_of, with grants on"""
+        if self.grants is None:
+            return {}
+        return {"grants_of": self.grants.proof_of,
+                "plates_of": lambda account: self.grants.plates_with_pro(account, self.plates.of(account))}
+
     def _identity(self):
         settings = self.settings["identity"]
         audiences = settings["audiences"] or [self.domain]
@@ -283,7 +315,7 @@ class Node:
                               settings["signer_socket"], settings["issuer_key_file"], self.accounts.account_of,
                               None, delta_list.PLATFORMS, log=self.log, audiences_text=",".join(audiences),
                               hooks={"copies_of": self.accounts.copies_of, "link_copy": self.accounts.link_copy,
-                                     "unlink_copy": self.accounts.unlink_copy})
+                                     "unlink_copy": self.accounts.unlink_copy, **self.grant_hooks()})
 
     def ring_friends_of(self, player_id: str, kind: str):
         if self.doorbell is None:
@@ -344,6 +376,8 @@ class Node:
         self.ticking = False
         if self.doorbell is not None:
             self.doorbell.stop()
+        if self.grants is not None:
+            self.grants.close()
         self.database.close()
 
 
@@ -960,6 +994,35 @@ def make_server(node: Node, address: str, port: int, connections: int = MAXIMUM_
     return Server((address, port), handler, connections, per_address)
 
 
+# (the command line acts as an admin of the node: whoever runs it holds the
+# node's data folder already, so it needs no code again)
+COMMAND_LINE = {"account_id": "", "handle": "command-line", "role": "admin"}
+
+
+def grant_command(node, arguments) -> int:
+    if node.grants is None:
+        print("grants are off (grants.enabled)")
+        return 1
+    found = node.profile_named(arguments.handle)
+    if not found:
+        print("no such profile")
+        return 1
+    if arguments.command == "grants":
+        for grant in node.grants.open_grants(found[0]):
+            print(f"{grant['id']}  title {grant['title']}  {grant['kind']} {grant['value']}  "
+                  f"until {grant['expires'] or 'revoked'}  {grant['reason']}")
+        return 0
+    body = {"player": found[0], "kind": arguments.kind, "title": arguments.title, "value": arguments.value,
+            "reason": arguments.reason, "days": arguments.days}
+    answer = node.grants.handle("POST", "/v1/grants", {"X-Halo": "1"}, json.dumps(body).encode(),
+                                session=COMMAND_LINE, recheck=lambda account_id, code: True)
+    if answer.status >= 400:
+        print(answer.body["error"]["message"])
+        return 1
+    print(("granted" if answer.body["new"] else "already held") + f" ({answer.body['grant']['id']})")
+    return 0
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="delta-server: a Delta network node")
     parser.add_argument("--config", default="", help="the settings file (config.example.toml has every setting)")
@@ -973,6 +1036,15 @@ def main(argv=None) -> int:
     command.add_argument("--display", default="")
     command = commands.add_parser("link", help="count a copy of the game for a profile")
     command.add_argument("copy_id")
+    command.add_argument("handle")
+    command = commands.add_parser("grant", help="give a profile an unlock, plate or role (grants.enabled)")
+    command.add_argument("handle")
+    command.add_argument("kind", choices=("unlock", "plate", "role"))
+    command.add_argument("value")
+    command.add_argument("--title", type=int, default=0)
+    command.add_argument("--days", type=int, default=0)
+    command.add_argument("--reason", required=True)
+    command = commands.add_parser("grants", help="a profile's grants in force (grants.enabled)")
     command.add_argument("handle")
     arguments = parser.parse_args(argv)
     try:
@@ -995,6 +1067,8 @@ def main(argv=None) -> int:
         problem = node.accounts.link_copy(arguments.copy_id.lower(), found[0])
         print(problem or "linked")
         return 1 if problem else 0
+    if arguments.command in ("grant", "grants"):
+        return grant_command(node, arguments)
     node.start()
     httpd = make_server(node, settings["node"]["address"], settings["node"]["port"])
     print(f"delta-server {VERSION}: {node.domain} on port {httpd.server_address[1]}", flush=True)
