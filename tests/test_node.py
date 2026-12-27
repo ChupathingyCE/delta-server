@@ -227,6 +227,9 @@ class Node(unittest.TestCase):
             line = self.call("GET", "/v1/games.txt?fields=29&title=halo2")[1].splitlines()[0].split("\t")
             self.assertEqual((len(line), line[28]), (29, "halo2"))
             self.assertIn(halo, listed("?title=halo1"))
+            self.assertEqual(sorted(listed("?title=halo2,shadowrun")), sorted([ark, shadowrun]))
+            self.assertEqual(sorted(listed("?title=all")), sorted([halo, shadowrun, ark]))
+            self.assertEqual(listed("?title=halo3odst"), [])
             self.assertNotIn(ark, [line.split("\t")[0] for line in self.call("GET", "/v1/console/games")[1].splitlines()])
         finally:
             self.node.games.games.clear()
@@ -242,7 +245,7 @@ class Node(unittest.TestCase):
                                                             "activity": "campaign"}), (200, "ok\n"))
         row = [f for f in self.social("tucker")[1]["friends"] if f["handle"] == "church"][0]
         self.assertEqual((row["online"], row["playing"], row["title"], row["title_name"], row["activity"]),
-                         (True, False, "halo2", "Project Ark (Halo 2)", "campaign"))
+                         (True, False, "halo2", "Halo 2", "campaign"))
         self.node.friends.set_privacy(church.copy, appear_offline=True)
         try:
             row = [f for f in self.social("tucker")[1]["friends"] if f["handle"] == "church"][0]
@@ -290,7 +293,7 @@ class Node(unittest.TestCase):
             status, answer = self.social("church", "/v1/social/invite", to="tucker", invite=ark, title="halo2")
             self.assertEqual(status, 200, answer)
             row = [i for i in self.social("tucker")[1]["invites"] if i["from"] == "church"][0]
-            self.assertEqual((row["title"], row["title_name"]), ("halo2", "Project Ark (Halo 2)"))
+            self.assertEqual((row["title"], row["title_name"]), ("halo2", "Halo 2"))
             # (no title sent: the listing's own)
             status, answer = self.social("church", "/v1/social/invite", to="tucker", invite=ark)
             self.assertEqual(status, 200, answer)

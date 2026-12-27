@@ -73,6 +73,7 @@ def directory() -> list:
 def not_yet(path: str):
     """the 501 answer of a reserved path ({"error", "reason", "service"}),
     or None for a path no service reserves"""
+    path = path.split("?")[0]
     for prefix, key, message in NOT_YET:
         if path == prefix or path.startswith(prefix + "/"):
             return {"error": message, "reason": "not_yet", "service": key}
