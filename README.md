@@ -1,21 +1,49 @@
 # delta-server
 
-> **Draft for discussion.** This is the work Chupathingy already has, separated out so other projects can read it and shape a shared spec. Nothing here is final: open an issue for anything that should be in, out or different.
+Delta is the online side of Halo 1, 2 and 3: the server list, friends and
+parties, matchmaking, profiles and stats. It is an open spec plus a
+reference server anyone can run, and this repository is that server, in
+standard-library Python.
 
-Run your own Delta network node: the game list, device identity and the
-social services (friends, presence, invites, parties, clans) that Delta
-clients use, in standard-library Python.
+It is not the dedicated game server (that is chupathingy-server) and not the
+Chupathingy website, which runs its own code and stays the live service.
 
-delta-server is the reference node for the Delta network spec. It is not the
-dedicated game server (that is chupathingy-server) and not the Chupathingy
-website: the site at stats.chupathingy.org runs its own code, which this was
-taken from, and stays the live service.
+## What's new
+
+Matchmaking, title results, grants and node-to-node federation came over
+from the Chupathingy website this week. Each one is off until you turn it on.
+Halo 3: ODST now has a title number, and lists can be asked for several
+titles at once. [CHANGELOG.md](CHANGELOG.md) has the rest.
 
 ## Status
 
-Early. It starts, serves the node's
-paths on the loopback address, and its tests pass. Do not run it on the
-internet yet.
+Older games keep working. With no title asked, the text list still gives
+Halo 1's games, so a build that predates titles never sees a game it can't
+join. Games without device identity keep their player keys. New fields are
+added, never repurposed.
+
+| Part | Status | Notes |
+| --- | --- | --- |
+| Game list (`/v1/announce`, `/v1/games`, text and console lists) | Shipped | By title; signed announcements win the listing |
+| Device identity (`/v1/identity/*`) | Shipped | Needs an issuer certificate; 503 without one |
+| Presence, friends, invites, parties, clans | Shipped | Strangers learn nothing |
+| Doorbell (MQTT rings) | Shipped | When `[doorbell]` is set |
+| Titles | Shipped | Halo, Halo 2, Halo 3, Stubbs the Zombie, Shadowrun; 6 and 7 numbered and hidden |
+| Legacy table and join rules | Shipped | When `[delta_table]` is set |
+| Game files (`/v1/files`) | In testing | Mirrors signed manifests; nothing is uploaded here |
+| Matchmaking (`/v1/match`) | In testing | Off by default; pool servers poll with a token |
+| Federation: names, roots.json, lists of networks | In testing | Draft in the spec |
+| Federation: node certificates, signed node requests | In testing | Friends and presence tested between two networks |
+| Grants and nameplates | In testing | Off by default; signed records ride with the certificate |
+| Title results (`/v1/title_results`) | In testing | Off by default; Halo 2 and Halo 3 |
+| Stats pages, ranks, matchmaking bans | Planned | Paths answer 501 |
+| Messages, file share, achievements | Planned | Paths answer 501 |
+| Accounts (sign-up, email, web sign-in) | Planned | Still the website's |
+| Server control, server badges | Planned | |
+| Cross-network lists, matchmaking and play | Planned | |
+
+Shipped means on by default and covered by tests. Even so, the node needs
+a hardening review before it faces the internet (below).
 
 ## Run it locally
 
@@ -65,9 +93,9 @@ Make a new issuer key and certificate every few months.
 
 A list of networks is made from networks' roots.json files and signed by
 whoever publishes it, with a key set of its own (never the signed table's);
-a node can serve one at `/v1/delta/networks`. Games check only their own
-network's revocation list for now, so another network's revoked device
-stays verified until its certificate expires (7 days):
+a node can serve one at `/v1/delta/networks`. For now a game checks its own
+network's revocation list, so another network's revoked device stays
+verified until its certificate expires (7 days):
 
 ```
 python3 node/federation.py list-keys --dir LISTKEYS                  # the list's own primary + recovery
@@ -95,8 +123,18 @@ python3 -m unittest discover -s tests -t .
 (`/v1/announce`, `/v1/withdraw`, `/v1/games`, `/v1/games.txt`, the console
 list), device identity (`/v1/identity/*`), presence, friends, invites,
 parties and clans (`/v1/presence`, `/v1/social/*`, `/v1/party`,
-`/v1/game/friends`, `/v1/game/clan`), and `/v1/node` (what this node runs).
-It never shows or stores a whole IP address.
+`/v1/game/friends`, `/v1/game/clan`), game files (`/v1/files`), and
+`/v1/node` (what this node runs). Turned on, it also serves matchmaking
+(`/v1/match`, `/v1/match/server`) and title results (`/v1/title_results`),
+and certificates carry the profile's grants. It never shows or stores a
+whole IP address.
+
+Grants are given from the command line:
+
+```
+python3 node/delta_node.py --config config.toml grant church role pro --reason "Game night winner"
+python3 node/delta_node.py --config config.toml grants church
+```
 
 ## Settings and secrets
 
@@ -107,19 +145,19 @@ from `DELTA_DOORBELL_PASSWORD`. Any string setting can also be set as
 
 ## Not done yet
 
-- **Federation between networks' social parts**: friends, invites and
-  parties across networks. Names, roots.json and the list of networks are
-  in (above); the code marks the rest with `TODO(federation)`.
-- **Accounts**: sign-up, passwords, email and web sign-in are the site's
-  today. Whether a node keeps passwords, or only device keys, is open.
+- **Federation beyond friends and presence**: games reading qualified
+  names, the network's mark in games, and lists, matchmaking and play
+  across networks. The code marks these with `TODO(federation)`.
+- **Accounts**: sign-up, passwords, email and web sign-in are the
+  website's today. Whether a node keeps passwords, or device keys alone,
+  is open.
 - **Production hardening**: TLS is a reverse proxy's job; the signer
   process, service user, rate limits under load, backups and logging need
   a review before anyone runs this publicly.
-- **Migrations from the site**: the tables use the site's column names, but
-  there is no tool to move a site database's profiles, links, friends,
-  clans or devices into a node.
-- **More of the site's node parts**: the probe, console Link Profile,
-  Delta Control, server badges and statistics. INVENTORY.md lists them.
+- **Moving a website database into a node**: the tables use the same
+  column names, but there is no tool for it yet.
+- **More node parts**: the probe, console Link Profile, server control,
+  server badges and the stats pages. INVENTORY.md lists them.
 
 ## License
 
