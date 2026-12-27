@@ -236,14 +236,14 @@ class Giving(Base):
         self.assertEqual(actions, ["revoke", "grant"])
 
     def test_the_staff_chest_and_a_length(self):
-        status, body = self.give(value="bungie", days=7)
+        status, body = self.give(value="staff", days=7)
         self.assertEqual(status, 201)
         self.assertEqual(self.grants.proof_of(WALTER), [(3, 1, 0, int(self.now[0]) + 7 * 86400)])
         self.now[0] += 7 * 86400
         self.assertEqual(self.grants.proof_of(WALTER), [])
         self.assertEqual(self.call("GET", "/v1/grants?player=walter&all=1")[1]["grants"][0]["state"], "ended")
         # (given again after it ran out: a new one)
-        self.assertEqual(self.give(value="bungie")[0], 201)
+        self.assertEqual(self.give(value="staff")[0], 201)
 
     def test_change_an_end(self):
         grant = self.give(days=3)[1]["grant"]
@@ -345,7 +345,7 @@ class Roles(Base):
         self.assertEqual(self.call("POST", "/v1/grants/revoke", {"id": grant["id"], "reason": "mistake", "code": "000000"})[0], 403)
         self.assertEqual(self.call("POST", "/v1/grants/revoke", {"id": grant["id"], "reason": "mistake", "code": "123456"})[0], 200)
         # (within 15 minutes: not asked again)
-        grant = self.give(value="bungie")[1]["grant"]
+        grant = self.give(value="staff")[1]["grant"]
         self.now[0] += grants.RECHECK_SECONDS - 1
         self.assertEqual(self.call("POST", "/v1/grants/revoke", {"id": grant["id"], "reason": "mistake"})[0], 200)
         grant = self.give()[1]["grant"]
@@ -417,13 +417,13 @@ class Own(Base):
     def test_what_a_player_owns(self):
         own = self.call("GET", "/v1/session/grants", role="player", who=WALTER)[1]
         states = {piece["key"]: (piece["state"], piece["why"]) for piece in own["armor"]}
-        self.assertEqual(states["bungie"], ("locked", "Given by staff or as a prize"))
+        self.assertEqual(states["staff"], ("locked", "Given by staff or as a prize"))
         self.assertEqual(states["katana"], ("locked", "Unlocks with achievements, coming soon"))
         self.assertFalse(own["pro"]["on"])
         # (a flame opens the staff chest)
         self.marked.add(WALTER)
         own = self.call("GET", "/v1/session/grants", role="player", who=WALTER)[1]
-        self.assertEqual([p["why"] for p in own["armor"] if p["key"] == "bungie"], ["Your flame"])
+        self.assertEqual([p["why"] for p in own["armor"] if p["key"] == "staff"], ["Your flame"])
         # (the reason is staff's, never the player's)
         self.give(reason="secret staff note")
         self.assertNotIn("secret", json.dumps(self.call("GET", "/v1/session/grants", role="player", who=WALTER)[1]))
@@ -448,7 +448,7 @@ class Audit(Base):
 
     def test_every_write_leaves_a_line(self):
         writes = 0
-        for step in (lambda: self.give(), lambda: self.give(value="bungie"),
+        for step in (lambda: self.give(), lambda: self.give(value="staff"),
                      lambda: self.call("POST", "/v1/grants/change", {"id": 1, "days": 5, "reason": "a while"}),
                      lambda: self.call("POST", "/v1/grants/revoke", {"id": 1, "reason": "done", "code": "123456"}),
                      lambda: self.call("POST", "/v1/grants/events", {"name": "Night", "kind": "unlock", "title": 3,

@@ -74,14 +74,14 @@ PATHS = (
 )
 
 # Halo 3's armor pieces a grant names (titles.h: 3), as the game's
-# armor_unlock_rules.h names them (MCC's permutation names; the game reads
-# the Xbox 360's too): key -> (CGRT unlock bit, name, rule). "grant": staff
+# armor_unlock_rules.h counts them (the staff chest's key is ours; the
+# bits are what the game reads): key -> (CGRT unlock bit, name, rule). "grant": staff
 # give it; "achievement": locked until achievements are tracked, an Admin's
 # override only. Bits are never reused.
 HALO3 = 3
 UNLOCKS = {
     HALO3: {
-        "bungie": (0x00000001, "Staff chest", "grant"),
+        "staff": (0x00000001, "Staff chest", "grant"),
         "recon": (0x00000002, "Recon", "grant"),
         "security": (0x00000100, "Security", "achievement"),
         "katana": (0x00000200, "Katana", "achievement"),
@@ -95,7 +95,7 @@ UNLOCKS = {
 }
 # (the account marks that open the staff chest too: identity.py's MARKS,
 # the flames; the game checks them on the certificate itself)
-STAFF_PIECE = "bungie"
+STAFF_PIECE = "staff"
 
 # the account's roles (CGRT title 0): key -> (bit, name)
 ROLES = {"pro": (0x00000001, "Pro")}

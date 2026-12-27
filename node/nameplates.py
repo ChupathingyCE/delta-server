@@ -1,7 +1,7 @@
 """Nameplates: the plate behind a player's name in a title's lobby, granted
 by the network (the spec's link.md, "Nameplates").
 
-Halo 2 kept a level byte for each player, its Bungie.net account level,
+Halo 2 kept a level byte for each player, its online account's level,
 and drew one of seven plates behind the player's name in the pregame lobby
 and matchmaking (1 the plain one everyone had). Halo 3's Xbox 360 roster
 drew one of four bars. On Delta the plate is a grant of the network's: an
@@ -27,9 +27,9 @@ import time
 
 # each title's plates: Delta's title number -> the plates' names, by plate
 PLATES = {
-    2: {0: "Plain", 1: "Plain", 2: "bungie.net", 3: "bungie.net staff", 4: "Seventh Column", 5: "Stars", 6: "Bungie",
-        7: "Stars and Bungie"},
-    3: {0: "Plain", 1: "Seventh Column", 2: "Pro", 3: "Bungie"},
+    2: {0: "Plain", 1: "Plain", 2: "Member", 3: "Member staff", 4: "Club", 5: "Stars", 6: "Studio",
+        7: "Stars and Studio"},
+    3: {0: "Plain", 1: "Club", 2: "Pro", 3: "Studio"},
 }
 TITLE_NAMES = {2: "Halo 2", 3: "Halo 3"}
 # (a reason's longest)
