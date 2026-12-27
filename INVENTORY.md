@@ -1,13 +1,24 @@
-# Inventory: the network node inside the Chupathingy site
+# Inventory: the network node and the Chupathingy website
 
-The Chupathingy site (its private repository, "puma") runs two things in one
-process: the Delta network node (the game list, device identity, the social
-services) and the Chupathingy website (pages, statistics, bots, admin
-panel). This file sorts its modules into the two, says what moved here, and
-lists what a node reads from its settings, the services it talks to and
-what was tied to chupathingy.org.
+The Chupathingy website runs two things in one process: the Delta network
+node (the game list, device identity, the social services) and the website
+itself (pages, statistics, bots, admin panel). This file sorts the
+website's modules into the two, says what moved here, and lists what a
+node reads from its settings, the services it talks to and what was tied
+to chupathingy.org.
 
-The site keeps running as it is. Nothing here changes it or what it serves.
+The website keeps running as it is. Nothing here changes it or what it
+serves.
+
+## Where things stand
+
+| Part | Status |
+| --- | --- |
+| Game list, device identity, presence, friends, invites, parties, clans, doorbell, titles, legacy table | Shipped |
+| Game files, matchmaking, federation, grants and nameplates, title results | In testing (off by default, or partial) |
+| Stats pages, ranks, matchmaking bans, messages, file share, achievements, accounts, server control, server badges | Planned |
+
+The README's status table has the notes.
 
 ## How the site is built
 
