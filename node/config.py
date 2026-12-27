@@ -58,6 +58,9 @@ DEFAULTS = {
         "ticket_key_file": "",
         "pool_file": "",
     },
+    "grants": {
+        "enabled": False,
+    },
     "doorbell": {
         "key_file": "",
         "brokers": [],
@@ -128,7 +131,16 @@ def check(settings: dict) -> None:
         if not re.fullmatch(r"[0-9a-fA-F]{64}", str(key)):
             raise ConfigError("public keys are 64 hex digits each")
     check_matchmaking(settings)
+    check_grants(settings)
     check_federation(settings)
+
+
+def check_grants(settings: dict) -> None:
+    section = settings["grants"]
+    if isinstance(section["enabled"], str) and section["enabled"].lower() in ("true", "false"):
+        section["enabled"] = section["enabled"].lower() == "true"
+    if not isinstance(section["enabled"], bool):
+        raise ConfigError("grants.enabled is true or false")
 
 
 def check_matchmaking(settings: dict) -> None:
