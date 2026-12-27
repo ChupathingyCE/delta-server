@@ -11,14 +11,14 @@ SPDX-License-Identifier: MIT
 """
 
 # the titles by number (titles.h): never reused
-TITLES = ("unknown", "halo1", "halo2", "halo3", "stubbs", "shadowrun", "halo3odst", "reach")
+TITLES = ("unknown", "halo1", "halo2", "halo3", "stubbs", "shadowrun", "halo3odst", "reserved7")
 DEFAULT = "halo1"
 NAMES = {"halo1": "Halo", "halo2": "Halo 2", "halo3": "Halo 3",
          "stubbs": "Stubbs the Zombie", "shadowrun": "Shadowrun"}
 # numbered but never listed, reported or shown: Halo 3: ODST plays offline
-# only, and nothing plays Halo: Reach yet. A record that says one is read
+# only, and 7 is reserved (never reused). A record that says one is read
 # as saying none
-HIDDEN = frozenset(("halo3odst", "reach"))
+HIDDEN = frozenset(("halo3odst", "reserved7"))
 
 # what a listing already says of the Shadowrun prototype
 SHADOWRUN_ENGINE = 8

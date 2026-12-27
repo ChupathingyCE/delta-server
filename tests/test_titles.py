@@ -11,7 +11,7 @@ class Titles(unittest.TestCase):
     def test_numbers(self):
         # (numbers never reused: the registry's order)
         self.assertEqual(titles.TITLES, ("unknown", "halo1", "halo2", "halo3", "stubbs", "shadowrun",
-                                         "halo3odst", "reach"))
+                                         "halo3odst", "reserved7"))
 
     def test_clean(self):
         self.assertEqual(titles.clean(None), "halo1")
@@ -42,7 +42,7 @@ class Titles(unittest.TestCase):
         self.assertIsNone(titles.wanted_set("halo1, ALL"))
         self.assertEqual(titles.wanted_set("halo1,halo2,halo3"), {"halo1", "halo2", "halo3"})
         self.assertEqual(titles.wanted_set("halo9"), set())
-        self.assertEqual(titles.wanted_set("halo3odst,reach"), set())
+        self.assertEqual(titles.wanted_set("halo3odst,reserved7"), set())
 
 
 if __name__ == "__main__":
