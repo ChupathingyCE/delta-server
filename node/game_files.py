@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Delta's game files (the game repository's docs/delta/services.md, "Game
-files"): the message of the day, tips, network settings, playlists and ban
-texts, signed per title and language.
+"""Delta's game files (the spec's services.md, "Game files"): the message
+of the day, tips, network settings, playlists and ban texts, signed per
+title and language.
 
 Per title and language, one signed manifest lists the files:
 

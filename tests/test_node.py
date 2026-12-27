@@ -262,8 +262,10 @@ class Node(unittest.TestCase):
         self.assertEqual(keys, ["titles", "identity", "sessions", "content", "presence", "social", "config_files",
                                 "playlists", "stats", "ratings", "bans", "inbox", "file_share", "achievements"])
         self.assertEqual([row["number"] for row in answer["services"]], list(range(1, 15)))
-        for path, key in (("/v1/files", "config_files"), ("/v1/files/halo2/en/motd", "config_files"),
-                          ("/v1/content/sets", "content"), ("/v1/playlists", "playlists"), ("/v1/stats", "stats"),
+        # (game files are served by game_files.py: 404 no_files without a source)
+        status, answer = self.call("GET", "/v1/files/halo2/en/manifest.json")
+        self.assertEqual((status, answer["reason"]), (404, "no_files"))
+        for path, key in (("/v1/content/sets", "content"), ("/v1/playlists", "playlists"), ("/v1/stats", "stats"),
                           ("/v1/ratings", "ratings"), ("/v1/bans", "bans"), ("/v1/inbox", "inbox"),
                           ("/v1/fileshare", "file_share"), ("/v1/achievements", "achievements")):
             for method in ("GET", "POST"):

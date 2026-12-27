@@ -1,6 +1,5 @@
 """The Delta services: one per online feature, the same for every title
-(the game repository's docs/delta/services.md and
-port/linux/src/delta_services/). Each service is a module of the node,
+(the spec's services.md). Each service is a module of the node,
 and every record it keeps or answers carries a title (titles.py); none
 said is Halo 1, so older builds keep working.
 
@@ -43,7 +42,7 @@ SERVICES = (
      "Map sets for each title are coming."),
     (5, "presence", "Presence", LIVE, "accounts", ("/v1/presence",), ""),
     (6, "social", "Friends and invites", LIVE, "social", ("/v1/social", "/v1/party", "/v1/game/friends"), ""),
-    (7, "config_files", "Game files", PLANNED, "", ("/v1/files",), "News and tips from Delta are coming."),
+    (7, "config_files", "Game files", PARTIAL, "game_files", ("/v1/files",), "News and tips from Delta are coming."),
     (8, "playlists", "Playlists", PLANNED, "", ("/v1/playlists",), "Matchmaking playlists are coming."),
     (9, "stats", "Stats", PLANNED, "", ("/v1/stats",), "Stats aren't kept on this node yet."),
     (10, "ratings", "Ranks", PLANNED, "", ("/v1/ratings",), "Ranks are coming."),
@@ -56,7 +55,7 @@ SERVICES = (
 # the paths a not-yet service has reserved: (prefix, key, message)
 NOT_YET = tuple((path, key, message) for _, key, _, status, _, paths, message in SERVICES
                 for path in paths if status != LIVE and message and path in (
-                    "/v1/content/sets", "/v1/files", "/v1/playlists", "/v1/stats", "/v1/ratings", "/v1/bans",
+                    "/v1/content/sets", "/v1/playlists", "/v1/stats", "/v1/ratings", "/v1/bans",
                     "/v1/inbox", "/v1/fileshare", "/v1/achievements"))
 
 
