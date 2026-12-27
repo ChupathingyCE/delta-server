@@ -93,6 +93,7 @@ import nameplates  # noqa: E402
 import party  # noqa: E402
 import services  # noqa: E402
 import social  # noqa: E402
+import title_results  # noqa: E402
 import titles  # noqa: E402
 
 VERSION = "0.1.0"
@@ -191,6 +192,7 @@ class Node:
             self.table = delta_table.Puller(self.data, source=source, keys=keys, log=log)
         self.files, self.files_puller = self._game_files(log)
         self.matchmaking, self.pool_tokens = self._matchmaking(log)
+        self.results, self.result_tokens = self._title_results(log)
         self.ticking = False
 
     def _game_files(self, log):
@@ -220,18 +222,7 @@ class Node:
         made = matchmaking.Matchmaking(self.database, self.lock, matchmaking.load_seed(key_file),
                                        playlists=playlists, party_of=self.parties.members_of,
                                        log=lambda text: log(text))
-        tokens = {}
-        if settings["pool_file"]:
-            for number, line in enumerate(Path(settings["pool_file"]).read_text().splitlines(), 1):
-                line = line.strip()
-                if not line or line.startswith("#"):
-                    continue
-                server_id, _, token = line.partition(" ")
-                token = token.strip()
-                if not matchmaking.SERVER_ID.match(server_id) or len(token) < 32:
-                    raise config.ConfigError(f"matchmaking.pool_file line {number}: \"s<16 hex digits> <token, "
-                                             f"32 characters or more>\"")
-                tokens[server_id] = hashlib.sha256(token.encode()).digest()
+        tokens = read_tokens(settings["pool_file"], "matchmaking.pool_file") if settings["pool_file"] else {}
         for entry in made.pool_view():
             if entry["server_id"] not in tokens:
                 made.set_pool(entry["server_id"], False, "pool_file")
@@ -239,6 +230,30 @@ class Node:
             made.set_pool(server_id, True, "pool_file")
         log(f"matchmaking on: {len(made.playlists)} playlists, {len(tokens)} pool servers")
         return made, tokens
+
+    def _title_results(self, log):
+        """Halo 2's and Halo 3's full results (title_results.py) with
+        title_results.enabled, and its trusted servers' tokens
+        (title_results.servers_file, as matchmaking.pool_file). (None, {})
+        when off"""
+        settings = self.settings["title_results"]
+        if not settings["enabled"]:
+            return None, {}
+        tokens = read_tokens(settings["servers_file"], "title_results.servers_file") \
+            if settings["servers_file"] else {}
+        log(f"title results on: {len(tokens)} trusted servers")
+        return title_results.TitleResults(self.database, self.lock), tokens
+
+    def result_server(self, authorization: str):
+        """the trusted server whose token a request carries, or "" """
+        token = authorization[7:].strip() if authorization.startswith("Bearer ") else ""
+        if not token:
+            return ""
+        digest = hashlib.sha256(token.encode()).digest()
+        for server_id, known in self.result_tokens.items():
+            if hmac.compare_digest(known, digest):
+                return server_id
+        return ""
 
     def pool_server(self, authorization: str, server_id: str) -> bool:
         """whether a pool server's poll carries its own token"""
@@ -381,6 +396,23 @@ class Node:
         self.database.close()
 
 
+def read_tokens(path: str, setting: str) -> dict:
+    """a servers' file: "<server ID> <token>" a line ("s" and 16 hex
+    digits; a token of 32 characters or more), # for a note -> {server ID:
+    the token's SHA-256}"""
+    tokens = {}
+    for number, line in enumerate(Path(path).read_text().splitlines(), 1):
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        server_id, _, token = line.partition(" ")
+        token = token.strip()
+        if not matchmaking.SERVER_ID.match(server_id) or len(token) < 32:
+            raise config.ConfigError(f"{setting} line {number}: \"s<16 hex digits> <token, 32 characters or more>\"")
+        tokens[server_id] = hashlib.sha256(token.encode()).digest()
+    return tokens
+
+
 def parse_json(data: bytes):
     try:
         return json.loads(data.decode("utf-8"))
@@ -482,12 +514,14 @@ class Handler(BaseHTTPRequestHandler):
     def from_game(self) -> bool:
         return self.headers.get("User-Agent", "").lower().startswith(GAME_AGENT_PREFIX)
 
-    def reply(self, code: int, body: str, content_type: str = "text/plain; charset=utf-8"):
+    def reply(self, code: int, body: str, content_type: str = "text/plain; charset=utf-8", headers=()):
         data = body.encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
+        for name, value in headers:
+            self.send_header(name, value)
         self.end_headers()
         if self.command != "HEAD":
             self.wfile.write(data)
@@ -692,9 +726,57 @@ class Handler(BaseHTTPRequestHandler):
             return self.match_request(address)
         if path == "/v1/match/server" and node.matchmaking is not None:
             return self.match_server_request()
+        if path == "/v1/title_results" and node.results is not None:
+            return self.title_results_request(address)
         if services.not_yet(path):
             return self.reply_json(501, services.not_yet(path))
         return self.reply(404, "not found\n")
+
+    def title_results_request(self, address: str):
+        """a Halo 2 or Halo 3 game's full results (title_results.py),
+        checked and kept whole -> {"ok", "result", "duplicate"}: from a
+        trusted server's token, else from the address that lists the game"""
+        node = self.node
+        if self.headers.get("Content-Type", "").split(";")[0].strip().lower() != "application/json":
+            self.close_connection = True
+            return self.reply_json(415, {"error": "send application/json, identity or gzip"})
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            length = 0
+        if length <= 0:
+            return self.reply_json(400, {"error": "empty"})
+        if length > title_results.MAXIMUM_BODY:
+            self.close_connection = True
+            return self.reply_json(413, {"error": "too large"})
+        raw = self.rfile.read(length)
+        authorization = self.headers.get("Authorization", "").strip()
+        if authorization:
+            server_id = node.result_server(authorization)
+            if not server_id:
+                return self.reply_json(401, {"error": "unknown token"})
+            # (a server's number in the store: its ID's first 15 hex digits)
+            tier, limit_key, server = "trusted", "server:" + server_id, int(server_id[1:16], 16)
+        else:
+            tier, limit_key, server = "host", "address:" + game_list.rate_key(address), 0
+        wait = node.results.allow(limit_key)
+        if wait:
+            return self.reply(429, json.dumps({"error": "too many"}), "application/json",
+                              headers=[("Retry-After", str(wait))])
+        try:
+            body = title_results.read_body(raw, self.headers.get("Content-Encoding", "identity"))
+            if len(json.dumps(body, separators=(",", ":"))) > title_results.MAXIMUM_JSON:
+                return self.reply_json(413, {"error": "too large unzipped"})
+            checked = title_results.check(body, time.time())
+            game = checked["game"]
+            if tier == "host":
+                node.games.expire()
+                if not game["invite"] or not node.games.lister(address, game["invite"]):
+                    return self.reply_json(403, {"error": "not a game this address lists"})
+            result, duplicate = node.results.keep(body, checked, server, tier)
+        except title_results.Refused as refused:
+            return self.reply_json(refused.status, {"error": refused.message})
+        return self.reply_json(200, {"ok": True, "result": result, "duplicate": duplicate})
 
     def list_request(self, path: str, address: str):
         raw = self.read_body(game_list.MAXIMUM_ANNOUNCE_BODY)
