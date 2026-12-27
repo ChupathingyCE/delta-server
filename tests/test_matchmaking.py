@@ -980,7 +980,7 @@ class Queue(unittest.TestCase):
         self.mm.server_polled(sid, matchmaking.clean_match({"state": "idle", "playlists": ["team_slayer"]}))
         self.assertEqual(self.mm.free_servers({"playlist": "team_slayer", "tried": set()}, self.clock.now), [])
         with self.assertRaises(ValueError):
-            self.mm.set_pool("8.8.8.8", True, "admin")
+            self.mm.set_pool("192.0.2.8", True, "admin")
         # (a row an admin adds by hand counts at the next read)
         self.mm.write("INSERT INTO match_pool (server_id, added_by, added) VALUES (?, 'admin', 0)", (sid,))
         self.later(matchmaking.POOL_READ, [s["key"] for s in match["slots"]])
@@ -1234,14 +1234,14 @@ class Queue(unittest.TestCase):
     def test_status_cleaning(self):
         self.assertIsNone(matchmaking.clean_match(None))
         self.assertIsNone(matchmaking.clean_match({"state": "dancing"}))
-        clean = matchmaking.clean_match({"state": "waiting", "id": "zz", "invite": "8.8.8.8", "playlists": ["ok", "No!"],
-                                         "arrived": ["a" * 32, "8.8.8.8"], "result": {"id": "b" * 32, "players": [
-                                             {"account": "c" * 32, "score": "x", "kills": -1, "address": "8.8.8.8"}]}})
+        clean = matchmaking.clean_match({"state": "waiting", "id": "zz", "invite": "192.0.2.8", "playlists": ["ok", "No!"],
+                                         "arrived": ["a" * 32, "192.0.2.8"], "result": {"id": "b" * 32, "players": [
+                                             {"account": "c" * 32, "score": "x", "kills": -1, "address": "192.0.2.8"}]}})
         self.assertEqual(clean["playlists"], ["ok"])
         self.assertNotIn("id", clean)
         self.assertNotIn("invite", clean)
         self.assertEqual(clean["arrived"], ["a" * 32])
-        self.assertNotIn("8.8.8.8", json.dumps(clean))
+        self.assertNotIn("192.0.2.8", json.dumps(clean))
         self.assertEqual(clean["result"]["players"][0]["kills"], None)
         self.assertEqual((clean["result"]["players"][0]["arrived"], clean["result"]["players"][0]["no_show"]),
                          (True, False))
