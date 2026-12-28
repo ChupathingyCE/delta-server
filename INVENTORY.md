@@ -77,6 +77,8 @@ These wait on more work or on a decision (see the README's Not done yet).
 | Delta Control | Linked dedicated servers, roles, commands, reports, clips, shared bans | Large and tied to profiles; a later step |
 | Statistics | Delta Stats, carnage reports, past games | Recent players in the social answers come from here |
 | The region lookup and activity counts | Regions on listings; players-online history | The region file is a separate download with its own license notice |
+| Service status | `/status` and `/status.json`: each service's state, uptime by day, outages, maintenance ([services.md](https://github.com/ChupathingyCE/delta-spec/blob/main/services.md#service-status)) | A node needs its own checks of its services; the format is in the spec |
+| Donated matchmaking servers | Community hosts' servers in a network's pool, after an invite, checks and approval | An invite-only pilot on the Chupathingy website comes first |
 
 ## Dependencies between them
 
