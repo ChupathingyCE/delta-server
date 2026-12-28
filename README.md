@@ -40,6 +40,8 @@ added, never repurposed.
 | Messages, file share, achievements | Planned | Paths answer 501 |
 | Accounts (sign-up, email, web sign-in) | Planned | Still the website's |
 | Server control, server badges | Planned | |
+| Service status (`/status.json`) | Planned | The format is in the spec |
+| Donated matchmaking servers | Planned | An invite-only pilot on the Chupathingy website comes first |
 | Cross-network lists, matchmaking and play | Planned | |
 
 Shipped means on by default and covered by tests. Even so, the node needs
