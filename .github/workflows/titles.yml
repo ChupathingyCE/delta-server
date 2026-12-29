@@ -1,0 +1,36 @@
+# SPDX-FileCopyrightText: 2026 Milenko x Horrible Dev
+# SPDX-License-Identifier: MIT
+# The node's titles against the registry: the spec's, and the game's
+# (docs/delta/registry.json), so a title added on either side without the
+# node shows up here.
+name: titles
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  titles:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: ChupathingyCE/delta-spec
+          path: delta-spec
+      - uses: actions/checkout@v4
+        with:
+          repository: ChupathingyCE/chupathingyce
+          path: game
+          sparse-checkout: docs/delta
+      - name: Titles against both registries
+        env:
+          DELTA_REGISTRY: delta-spec/registry.json:game/docs/delta/registry.json
+        run: python3 -m unittest -v tests.test_titles_registry

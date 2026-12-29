@@ -119,6 +119,10 @@ Tests:
 python3 -m unittest discover -s tests -t .
 ```
 
+The titles are checked against the spec's registry and the game's
+(`tests/test_titles_registry.py`, run by CI): set `DELTA_REGISTRY` to a
+registry.json, or check out delta-spec beside this folder.
+
 ## What it serves
 
 `node/delta_node.py` lists the paths at the top. In short: the game list
